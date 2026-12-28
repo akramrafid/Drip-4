@@ -1,0 +1,709 @@
+"use client";
+
+import * as React from "react";
+import { Printer, Truck, X } from "lucide-react";
+import {
+  FULFILLMENT_STATUSES,
+  ORDER_STATUSES,
+  PAYMENT_STATUSES,
+} from "@/db/schema";
+import { formatMoneyMinor } from "@/lib/domain/money";
+
+interface OrderListItem {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  status: string;
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  paymentMethodName: string;
+  paymentReference: string | null;
+  shippingMethodName: string;
+  totalMinor: number;
+  itemCount: number;
+  createdAt: string;
+}
+
+interface OrderDetail extends OrderListItem {
+  subtotalMinor: number;
+  discountMinor: number;
+  loyaltyDiscountMinor?: number;
+  giftCardMinor?: number;
+  refundedMinor?: number;
+  shippingMinor: number;
+  taxMinor: number;
+  customerNote: string | null;
+  restockedAt: string | null;
+  refunds?: {
+    id: string;
+    amountMinor: number;
+    reason: string;
+    restocked: boolean;
+    createdAt: string;
+  }[];
+  shippingAddress: {
+    recipientName: string;
+    phone: string;
+    division: string;
+    district: string;
+    area: string;
+    streetAddress: string;
+  } | null;
+  items: {
+    id: string;
+    productNameSnapshot: string;
+    skuSnapshot: string;
+    sizeSnapshot: string;
+    unitPriceMinor: number;
+    quantity: number;
+    lineTotalMinor: number;
+  }[];
+  shipments: {
+    id: string;
+    courierName: string;
+    trackingNumber: string;
+    dispatchedAt: string | null;
+  }[];
+  events: {
+    id: string;
+    type: string;
+    message: string;
+    visibleToCustomer: boolean;
+    createdAt: string;
+  }[];
+}
+
+export function AdminOrdersPanel({
+  canWrite,
+  canRefund,
+}: {
+  canWrite: boolean;
+  canRefund: boolean;
+}) {
+  const [orders, setOrders] = React.useState<OrderListItem[]>([]);
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [query, setQuery] = React.useState("");
+  const [loading, setLoading] = React.useState(true);
+  const [selected, setSelected] = React.useState<OrderDetail | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  const [nextStatus, setNextStatus] = React.useState("");
+  const [nextPayment, setNextPayment] = React.useState("");
+  const [nextFulfillment, setNextFulfillment] = React.useState("");
+  const [note, setNote] = React.useState("");
+  const [noteCustomerVisible, setNoteCustomerVisible] = React.useState(false);
+  const [courierName, setCourierName] = React.useState("");
+  const [trackingNumber, setTrackingNumber] = React.useState("");
+
+  // Phase 2/3 Refund & Courier Adapter state
+  const [refundAmountBdt, setRefundAmountBdt] = React.useState("");
+  const [refundReason, setRefundReason] = React.useState("");
+  const [refundRestockAll, setRefundRestockAll] = React.useState(false);
+  const [courierProvider, setCourierProvider] = React.useState<"steadfast" | "pathao" | "redx" | "manual">("steadfast");
+  const [courierMode, setCourierMode] = React.useState<"auto" | "sandbox" | "live">("auto");
+
+  const loadOrders = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (statusFilter !== "all") qs.set("status", statusFilter);
+      if (query.trim()) qs.set("q", query.trim());
+      const res = await fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setOrders(data.orders ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, query]);
+
+  React.useEffect(() => {
+    let active = true;
+    const qs = new URLSearchParams();
+    if (statusFilter !== "all") qs.set("status", statusFilter);
+    if (query.trim()) qs.set("q", query.trim());
+    fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data) setOrders(data.orders ?? []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [statusFilter, query]);
+
+  const openOrder = async (id: string) => {
+    setNotice(null);
+    const res = await fetch(`/api/admin/orders/${id}`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      const o = data.order as OrderDetail;
+      setSelected(o);
+      setNextStatus(o.status);
+      setNextPayment(o.paymentStatus);
+      setNextFulfillment(o.fulfillmentStatus);
+      setNote("");
+      setCourierName("");
+      setTrackingNumber("");
+    }
+  };
+
+  const handleUpdateOrder = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selected) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const payload: Record<string, unknown> = {
+        status: nextStatus,
+        paymentStatus: nextPayment,
+        fulfillmentStatus: nextFulfillment,
+      };
+      if (note.trim()) {
+        payload.note = note.trim();
+        payload.noteVisibleToCustomer = noteCustomerVisible;
+      }
+      if (courierName.trim() && trackingNumber.trim()) {
+        payload.shipment = {
+          courierName: courierName.trim(),
+          trackingNumber: trackingNumber.trim(),
+        };
+      }
+      const res = await fetch(`/api/admin/orders/${selected.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || "Update failed.");
+        return;
+      }
+      setSelected(data.order);
+      setNextStatus(data.order.status);
+      setNextPayment(data.order.paymentStatus);
+      setNextFulfillment(data.order.fulfillmentStatus);
+      setNote("");
+      setCourierName("");
+      setTrackingNumber("");
+      setNotice("Order updated and audit logged.");
+      await loadOrders();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-medium tracking-tight">Orders & Fulfillment</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Verify manual bKash/Nagad references, dispatch couriers, print invoices, or cancel with
+            automatic stock restore.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search order #, phone, TrxID…"
+            className="h-9 rounded-full border border-border bg-background px-4 text-xs focus:border-foreground focus:outline-none"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 rounded-full border border-border bg-background px-3 text-xs"
+          >
+            <option value="all">All statuses</option>
+            {ORDER_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s.replace(/_/g, " ")}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="py-10 text-sm text-muted-foreground">Loading orders…</p>
+      ) : orders.length === 0 ? (
+        <div className="rounded-2xl border border-border p-12 text-center text-sm text-muted-foreground">
+          No orders found matching your current filter.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Payment</th>
+                <th className="px-4 py-3">Fulfillment</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/70">
+              {orders.map((o) => (
+                <tr
+                  key={o.id}
+                  onClick={() => void openOrder(o.id)}
+                  className="cursor-pointer hover:bg-muted/25"
+                >
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{o.orderNumber}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(o.createdAt).toLocaleString()} · {o.itemCount} item(s)
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{o.customerName}</p>
+                    <p className="text-xs text-muted-foreground">{o.customerPhone}</p>
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    <p className="font-medium">{o.paymentMethodName}</p>
+                    <p className="capitalize text-muted-foreground">
+                      {o.paymentStatus.replace(/_/g, " ")}
+                      {o.paymentReference ? ` · ${o.paymentReference}` : ""}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-xs capitalize text-muted-foreground">
+                    {o.fulfillmentStatus.replace(/_/g, " ")}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="rounded-full border border-border px-2.5 py-0.5 text-[11px] capitalize">
+                      {o.status.replace(/_/g, " ")}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                    {formatMoneyMinor(o.totalMinor)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Slide-over Order Workbench + Printable Invoice */}
+      {selected && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-foreground/25 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-background shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div>
+                <h2 className="text-lg font-medium">{selected.orderNumber}</h2>
+                <p className="text-xs text-muted-foreground">
+                  {selected.customerName} · {selected.customerPhone} · {selected.customerEmail}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium hover:bg-muted print:hidden"
+                >
+                  <Printer className="size-3.5" />
+                  Invoice / Slip
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="inline-flex size-8 items-center justify-center rounded-full hover:bg-muted print:hidden"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+              {notice && (
+                <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-2 text-xs">
+                  {notice}
+                </p>
+              )}
+
+              {/* Address & Payment Ref */}
+              <div className="grid gap-4 rounded-xl border border-border p-4 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="font-medium text-muted-foreground">Shipping Address</p>
+                  {selected.shippingAddress && (
+                    <p className="mt-1 text-foreground">
+                      {selected.shippingAddress.recipientName} ({selected.shippingAddress.phone})
+                      <br />
+                      {selected.shippingAddress.streetAddress}, {selected.shippingAddress.area}
+                      <br />
+                      {selected.shippingAddress.district}, {selected.shippingAddress.division}
+                    </p>
+                  )}
+                  <p className="mt-1 text-muted-foreground">Method: {selected.shippingMethodName}</p>
+                </div>
+                <div>
+                  <p className="font-medium text-muted-foreground">Payment</p>
+                  <p className="mt-1 text-foreground">{selected.paymentMethodName}</p>
+                  {selected.paymentReference && (
+                    <p className="mt-0.5 font-medium text-foreground">
+                      TrxID / Ref: {selected.paymentReference}
+                    </p>
+                  )}
+                  {selected.customerNote && (
+                    <p className="mt-2 text-muted-foreground">Note: {selected.customerNote}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Immutable Item Snapshots */}
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  Line Item Snapshots
+                </h3>
+                <ul className="mt-2 divide-y divide-border/70 rounded-xl border border-border px-4 text-sm">
+                  {selected.items.map((item) => (
+                    <li key={item.id} className="flex items-center justify-between py-3">
+                      <div>
+                        <p className="font-medium">{item.productNameSnapshot}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Size {item.sizeSnapshot} · {item.skuSnapshot} ·{" "}
+                          {formatMoneyMinor(item.unitPriceMinor)} × {item.quantity}
+                        </p>
+                      </div>
+                      <span className="font-medium tabular-nums">
+                        {formatMoneyMinor(item.lineTotalMinor)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="mt-3 space-y-1 px-2 text-xs">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Subtotal</dt>
+                    <dd className="tabular-nums">{formatMoneyMinor(selected.subtotalMinor)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Shipping</dt>
+                    <dd className="tabular-nums">{formatMoneyMinor(selected.shippingMinor)}</dd>
+                  </div>
+                  {selected.taxMinor > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Tax</dt>
+                      <dd className="tabular-nums">{formatMoneyMinor(selected.taxMinor)}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold">
+                    <dt>Total</dt>
+                    <dd className="tabular-nums">{formatMoneyMinor(selected.totalMinor)}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Admin Mutation Controls */}
+              {canWrite && (
+                <form
+                  onSubmit={handleUpdateOrder}
+                  className="space-y-4 rounded-xl border border-border bg-muted/20 p-4 print:hidden"
+                >
+                  <h3 className="text-sm font-medium">Update Status, Dispatch & Notes</h3>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      Order Status
+                      <select
+                        value={nextStatus}
+                        onChange={(e) => setNextStatus(e.target.value)}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                      >
+                        {ORDER_STATUSES.filter((s) => canRefund || s !== "refunded").map((s) => (
+                          <option key={s} value={s}>
+                            {s.replace(/_/g, " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      Payment Status
+                      <select
+                        value={nextPayment}
+                        onChange={(e) => setNextPayment(e.target.value)}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                      >
+                        {PAYMENT_STATUSES.filter(
+                          (s) => canRefund || (s !== "refunded" && s !== "partially_refunded"),
+                        ).map((s) => (
+                          <option key={s} value={s}>
+                            {s.replace(/_/g, " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      Fulfillment
+                      <select
+                        value={nextFulfillment}
+                        onChange={(e) => setNextFulfillment(e.target.value)}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                      >
+                        {FULFILLMENT_STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s.replace(/_/g, " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      Courier (optional dispatch)
+                      <input
+                        value={courierName}
+                        onChange={(e) => setCourierName(e.target.value)}
+                        placeholder="e.g. Pathao, Steadfast, RedX"
+                        className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                      Tracking Number
+                      <input
+                        value={trackingNumber}
+                        onChange={(e) => setTrackingNumber(e.target.value)}
+                        placeholder="e.g. PTH-998821"
+                        className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="space-y-2 border-t border-border/60 pt-3">
+                    <textarea
+                      rows={2}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Add staff note or customer update…"
+                      className="w-full rounded-lg border border-border bg-background p-2.5 text-xs text-foreground"
+                    />
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={noteCustomerVisible}
+                        onChange={(e) => setNoteCustomerVisible(e.target.checked)}
+                        className="accent-foreground"
+                      />
+                      Visible to customer on order tracker
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-full bg-foreground px-5 py-2 text-xs font-medium text-background disabled:opacity-50"
+                  >
+                    {saving ? "Saving…" : "Save order changes"}
+                  </button>
+                </form>
+              )}
+
+              {/* Phase 3 Courier Provider Adapter Dispatch */}
+              {canWrite && (
+                <div className="space-y-3 rounded-xl border border-border p-4 text-xs print:hidden">
+                  <h3 className="text-sm font-medium">Bangladesh Courier Adapter Dispatch</h3>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <select
+                      value={courierProvider}
+                      onChange={(e) =>
+                        setCourierProvider(
+                          e.target.value as "steadfast" | "pathao" | "redx" | "manual",
+                        )
+                      }
+                      className="h-9 rounded-lg border border-border bg-background px-2.5"
+                    >
+                      <option value="steadfast">Steadfast Courier</option>
+                      <option value="pathao">Pathao Courier</option>
+                      <option value="redx">RedX Delivery</option>
+                      <option value="manual">Manual Courier</option>
+                    </select>
+                    <select
+                      value={courierMode}
+                      onChange={(e) => setCourierMode(e.target.value as "auto" | "sandbox" | "live")}
+                      className="h-9 rounded-lg border border-border bg-background px-2.5"
+                    >
+                      <option value="auto">Auto (Live if configured, else Sandbox)</option>
+                      <option value="sandbox">Sandbox Simulation</option>
+                      <option value="live">Require Live API</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        setSaving(true);
+                        setNotice(null);
+                        try {
+                          const res = await fetch(`/api/admin/orders/${selected.id}/courier`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              provider: courierProvider,
+                              mode: courierMode,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setNotice(data.error || "Courier dispatch failed.");
+                          } else {
+                            setSelected(data.order);
+                            setNotice(
+                              `Dispatched (${data.dispatchMode}) — Tracking: ${data.shipment.trackingNumber}`,
+                            );
+                            await loadOrders();
+                          }
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                      className="h-9 rounded-full bg-foreground px-4 font-medium text-background disabled:opacity-50"
+                    >
+                      Dispatch parcel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Phase 2 Partial / Full Refund Ledger */}
+              {canRefund && (
+                <div className="space-y-3 rounded-xl border border-border p-4 text-xs print:hidden">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-medium">Partial / Full Refund Ledger</h3>
+                    <span className="tabular-nums text-muted-foreground">
+                      Refunded: {formatMoneyMinor(selected.refundedMinor ?? 0)} /{" "}
+                      {formatMoneyMinor(selected.totalMinor)}
+                    </span>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <input
+                      type="number"
+                      min="1"
+                      value={refundAmountBdt}
+                      onChange={(e) => setRefundAmountBdt(e.target.value)}
+                      placeholder="Amount (BDT ৳)"
+                      className="h-9 rounded-lg border border-border bg-background px-3 tabular-nums"
+                    />
+                    <input
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                      placeholder="Reason (e.g. partial return)"
+                      className="h-9 rounded-lg border border-border bg-background px-3 sm:col-span-2"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={refundRestockAll}
+                        onChange={(e) => setRefundRestockAll(e.target.checked)}
+                        className="accent-foreground"
+                      />
+                      Restore all un-restocked line items to inventory
+                    </label>
+                    <button
+                      type="button"
+                      disabled={saving || !refundAmountBdt.trim() || !refundReason.trim()}
+                      onClick={async () => {
+                        setSaving(true);
+                        setNotice(null);
+                        try {
+                          const res = await fetch(`/api/admin/orders/${selected.id}/refund`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              amountMinor: Math.round(Number(refundAmountBdt) * 100),
+                              reason: refundReason,
+                              restockAll: refundRestockAll,
+                            }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setNotice(data.error || "Refund failed.");
+                          } else {
+                            setSelected(data.order);
+                            setRefundAmountBdt("");
+                            setRefundReason("");
+                            setNotice("Refund recorded in ledger & customer notified.");
+                            await loadOrders();
+                          }
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                      className="h-8 rounded-full border border-destructive/40 px-4 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-45"
+                    >
+                      Record refund
+                    </button>
+                  </div>
+                  {selected.refunds && selected.refunds.length > 0 && (
+                    <ul className="space-y-1.5 border-t border-border/60 pt-2">
+                      {selected.refunds.map((rf) => (
+                        <li key={rf.id} className="flex justify-between text-muted-foreground">
+                          <span>
+                            {formatMoneyMinor(rf.amountMinor)} — {rf.reason}
+                            {rf.restocked ? " (restocked)" : ""}
+                          </span>
+                          <span>{new Date(rf.createdAt).toLocaleDateString()}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {/* Shipments & Activity Timeline */}
+              {selected.shipments.length > 0 && (
+                <div>
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                    <Truck className="size-3.5" /> Shipments
+                  </h3>
+                  <ul className="mt-2 space-y-2 text-xs">
+                    {selected.shipments.map((s) => (
+                      <li key={s.id} className="rounded-lg border border-border px-3 py-2">
+                        <span className="font-medium">{s.courierName}</span> · {s.trackingNumber}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  Activity Log
+                </h3>
+                <ul className="mt-2 space-y-2 text-xs">
+                  {selected.events.map((ev) => (
+                    <li
+                      key={ev.id}
+                      className="flex justify-between gap-4 rounded-lg border border-border/60 px-3 py-2"
+                    >
+                      <span>
+                        {ev.message}
+                        {ev.visibleToCustomer && (
+                          <span className="ml-2 text-[10px] text-muted-foreground">(Customer)</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {new Date(ev.createdAt).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,230 @@
+import crypto from "node:crypto";
+import { asc, eq } from "drizzle-orm";
+import { connection, NextResponse } from "next/server";
+import { z } from "zod";
+import { getDb } from "@/db";
+import {
+  paymentMethods,
+  shippingZones,
+  storeSettings,
+  taxSettings,
+} from "@/db/schema";
+import { recordAuditLog } from "@/lib/domain/audit";
+import { ensureSeededOnce, getStoreSettingsMap } from "@/lib/domain/catalog-service";
+import { getTaxConfig } from "@/lib/domain/orders-service";
+import {
+  assertSameOrigin,
+  getClientIp,
+  handleApiError,
+  requirePermission,
+} from "@/lib/http/request";
+
+const patchSettingsSchema = z.object({
+  store: z.record(z.string(), z.string().max(1000)).optional(),
+  tax: z
+    .object({
+      enabled: z.boolean(),
+      mode: z.enum(["inclusive", "exclusive"]),
+      rateBps: z.number().int().min(0).max(5000),
+      applyToShipping: z.boolean(),
+      label: z.string().min(1).max(40),
+    })
+    .optional(),
+  shippingZones: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        code: z.string().min(2).max(40),
+        name: z.string().min(2).max(80),
+        areas: z.array(z.string().max(60)).optional(),
+        methodType: z.enum(["flat_rate", "local_pickup"]),
+        rateMinor: z.number().int().min(0).max(5000000),
+        freeShippingThresholdMinor: z.number().int().min(0).nullable(),
+        estimatedDays: z.string().min(1).max(60),
+        instructions: z.string().max(300).nullable().optional(),
+        isActive: z.boolean(),
+        sortOrder: z.number().int().min(0).max(100).optional(),
+      }),
+    )
+    .optional(),
+  paymentMethods: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(2).max(80),
+        description: z.string().max(300),
+        instructions: z.string().max(500).nullable().optional(),
+        accountDetails: z.string().max(300).nullable().optional(),
+        requiresReference: z.boolean(),
+        isEnabled: z.boolean(),
+        sandboxMode: z.boolean(),
+      }),
+    )
+    .optional(),
+});
+
+export async function GET() {
+  await connection();
+  try {
+    await requirePermission("settings:read");
+    ensureSeededOnce();
+    const db = getDb();
+    const store = getStoreSettingsMap();
+    const tax = getTaxConfig();
+    const zones = db
+      .select()
+      .from(shippingZones)
+      .orderBy(asc(shippingZones.sortOrder))
+      .all()
+      .map((z) => {
+        let areas: string[] = [];
+        try {
+          areas = JSON.parse(z.areasJson);
+        } catch {
+          areas = [];
+        }
+        return { ...z, areas };
+      });
+    const payments = db
+      .select()
+      .from(paymentMethods)
+      .orderBy(asc(paymentMethods.sortOrder))
+      .all();
+
+    return NextResponse.json({
+      store,
+      tax,
+      shippingZones: zones,
+      paymentMethods: payments,
+      providerEnvStatus: {
+        sslcommerzConfigured: Boolean(
+          process.env.SSLCOMMERZ_STORE_ID?.trim() &&
+            process.env.SSLCOMMERZ_STORE_PASSWD?.trim(),
+        ),
+      },
+    });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const actor = await requirePermission("settings:write");
+    const body = patchSettingsSchema.parse(await request.json());
+    const db = getDb();
+    const now = new Date().toISOString();
+
+    if (body.store) {
+      for (const [key, value] of Object.entries(body.store)) {
+        const existing = db
+          .select()
+          .from(storeSettings)
+          .where(eq(storeSettings.key, key))
+          .get();
+        if (existing) {
+          db.update(storeSettings)
+            .set({ value, updatedAt: now })
+            .where(eq(storeSettings.key, key))
+            .run();
+        } else {
+          db.insert(storeSettings).values({ key, value, updatedAt: now }).run();
+        }
+      }
+    }
+
+    if (body.tax) {
+      const existing = db
+        .select()
+        .from(taxSettings)
+        .where(eq(taxSettings.id, "default"))
+        .get();
+      if (existing) {
+        db.update(taxSettings)
+          .set({ ...body.tax, updatedAt: now })
+          .where(eq(taxSettings.id, "default"))
+          .run();
+      } else {
+        db.insert(taxSettings)
+          .values({ id: "default", ...body.tax, updatedAt: now })
+          .run();
+      }
+    }
+
+    if (body.shippingZones) {
+      for (let i = 0; i < body.shippingZones.length; i++) {
+        const zItem = body.shippingZones[i];
+        const areasJson = JSON.stringify(zItem.areas ?? ["*"]);
+        if (zItem.id) {
+          db.update(shippingZones)
+            .set({
+              name: zItem.name.trim(),
+              code: zItem.code.trim().toLowerCase(),
+              areasJson,
+              methodType: zItem.methodType,
+              rateMinor: zItem.rateMinor,
+              freeShippingThresholdMinor: zItem.freeShippingThresholdMinor,
+              estimatedDays: zItem.estimatedDays.trim(),
+              instructions: zItem.instructions ?? null,
+              isActive: zItem.isActive,
+              sortOrder: zItem.sortOrder ?? i + 1,
+              updatedAt: now,
+            })
+            .where(eq(shippingZones.id, zItem.id))
+            .run();
+        } else {
+          db.insert(shippingZones)
+            .values({
+              id: `zone_${crypto.randomUUID().slice(0, 8)}`,
+              code: zItem.code.trim().toLowerCase(),
+              name: zItem.name.trim(),
+              areasJson,
+              methodType: zItem.methodType,
+              rateMinor: zItem.rateMinor,
+              freeShippingThresholdMinor: zItem.freeShippingThresholdMinor,
+              estimatedDays: zItem.estimatedDays.trim(),
+              instructions: zItem.instructions ?? null,
+              isActive: zItem.isActive,
+              sortOrder: zItem.sortOrder ?? i + 1,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .run();
+        }
+      }
+    }
+
+    if (body.paymentMethods) {
+      for (const pm of body.paymentMethods) {
+        db.update(paymentMethods)
+          .set({
+            name: pm.name.trim(),
+            description: pm.description.trim(),
+            instructions: pm.instructions ?? null,
+            accountDetails: pm.accountDetails ?? null,
+            requiresReference: pm.requiresReference,
+            isEnabled: pm.isEnabled,
+            sandboxMode: pm.sandboxMode,
+            updatedAt: now,
+          })
+          .where(eq(paymentMethods.id, pm.id))
+          .run();
+      }
+    }
+
+    recordAuditLog({
+      actorUserId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: "settings.updated",
+      entityType: "settings",
+      summary: `Updated store configuration (${Object.keys(body).join(", ")})`,
+      ipAddress: getClientIp(request),
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

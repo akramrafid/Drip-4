@@ -1,0 +1,558 @@
+import crypto from "node:crypto";
+import { asc, eq } from "drizzle-orm";
+import { getDb, getSqlite } from "@/db";
+import {
+  categories,
+  productMedia,
+  products,
+  productVariants,
+  stockMovements,
+  storeSettings,
+  type ProductStatus,
+} from "@/db/schema";
+import { seedDatabase } from "@/db/seed";
+import type { GarmentKind } from "@/components/ui/product-rail-gallery";
+import { formatMoneyMinor } from "./money";
+import { getEffectiveProductPriceMinor, getEffectiveVariantPriceMinor } from "./pricing";
+
+export interface HydratedVariant {
+  id: string;
+  sku: string;
+  size: string;
+  color: string;
+  priceMinor: number;
+  stockQuantity: number;
+  lowStockThreshold: number;
+  allowBackorder: boolean;
+  isActive: boolean;
+  inStock: boolean;
+}
+
+export interface HydratedProduct {
+  id: string;
+  slug: string;
+  name: string;
+  shortDescription: string | null;
+  description: string | null;
+  categoryId: string;
+  categorySlug: string;
+  categoryLabel: string;
+  garmentKind: GarmentKind;
+  colorHex: string;
+  status: ProductStatus;
+  featured: boolean;
+  showOnRail: boolean;
+  sortOrder: number;
+  basePriceMinor: number;
+  salePriceMinor: number | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  effectivePriceMinor: number;
+  priceFormatted: string;
+  details: string[];
+  frontImage: string | null;
+  backImage: string | null;
+  sideImage: string | null;
+  gallery: { id: string; src: string; alt: string; label?: string }[];
+  variants: HydratedVariant[];
+  totalStock: number;
+  seoTitle: string | null;
+  seoDescription: string | null;
+}
+
+export function ensureSeededOnce(): void {
+  const db = getDb();
+  const hasCat = db.select({ id: categories.id }).from(categories).limit(1).get();
+  if (!hasCat) {
+    seedDatabase();
+  }
+}
+
+export function getStoreSettingsMap(): Record<string, string> {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db.select().from(storeSettings).all();
+  const map: Record<string, string> = {};
+  for (const r of rows) {
+    map[r.key] = r.value;
+  }
+  return map;
+}
+
+function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduct[] {
+  if (rows.length === 0) return [];
+  const db = getDb();
+  const cats = db.select().from(categories).all();
+  const catMap = new Map(cats.map((c) => [c.id, c]));
+  const allMedia = db
+    .select()
+    .from(productMedia)
+    .orderBy(asc(productMedia.sortOrder))
+    .all();
+  const allVariants = db
+    .select()
+    .from(productVariants)
+    .orderBy(asc(productVariants.createdAt))
+    .all();
+
+  const mediaByProd = new Map<string, (typeof productMedia.$inferSelect)[]>();
+  for (const m of allMedia) {
+    const arr = mediaByProd.get(m.productId) ?? [];
+    arr.push(m);
+    mediaByProd.set(m.productId, arr);
+  }
+
+  const variantsByProd = new Map<string, (typeof productVariants.$inferSelect)[]>();
+  for (const v of allVariants) {
+    const arr = variantsByProd.get(v.productId) ?? [];
+    arr.push(v);
+    variantsByProd.set(v.productId, arr);
+  }
+
+  const now = new Date();
+  return rows.map((p) => {
+    const cat = catMap.get(p.categoryId);
+    const effectivePriceMinor = getEffectiveProductPriceMinor(p, now);
+    const media = mediaByProd.get(p.id) ?? [];
+    const vars = (variantsByProd.get(p.id) ?? []).map((v) => {
+      const priceMinor = getEffectiveVariantPriceMinor(p, v.priceMinor, now);
+      return {
+        id: v.id,
+        sku: v.sku,
+        size: v.size,
+        color: v.color,
+        priceMinor,
+        stockQuantity: v.stockQuantity,
+        lowStockThreshold: v.lowStockThreshold,
+        allowBackorder: v.allowBackorder,
+        isActive: v.isActive,
+        inStock: v.isActive && (v.stockQuantity > 0 || v.allowBackorder),
+      };
+    });
+    let details: string[] = [];
+    try {
+      const parsed = JSON.parse(p.detailsJson);
+      if (Array.isArray(parsed)) details = parsed.map(String);
+    } catch {
+      details = [];
+    }
+    const totalStock = vars.reduce((s, v) => s + (v.isActive ? Math.max(0, v.stockQuantity) : 0), 0);
+
+    return {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      shortDescription: p.shortDescription,
+      description: p.description,
+      categoryId: p.categoryId,
+      categorySlug: cat?.slug ?? "uncategorized",
+      categoryLabel: cat?.name ?? "Collection",
+      garmentKind: (p.garmentKind as GarmentKind) || "tee",
+      colorHex: p.colorHex,
+      status: p.status,
+      featured: p.featured,
+      showOnRail: p.showOnRail,
+      sortOrder: p.sortOrder,
+      basePriceMinor: p.basePriceMinor,
+      salePriceMinor: p.salePriceMinor,
+      saleStartsAt: p.saleStartsAt,
+      saleEndsAt: p.saleEndsAt,
+      effectivePriceMinor,
+      priceFormatted: formatMoneyMinor(effectivePriceMinor),
+      details,
+      frontImage: p.frontImage,
+      backImage: p.backImage,
+      sideImage: p.sideImage,
+      gallery: media.map((m) => ({
+        id: m.id,
+        src: m.url,
+        alt: m.alt,
+        label: m.label ?? undefined,
+      })),
+      variants: vars,
+      totalStock,
+      seoTitle: p.seoTitle,
+      seoDescription: p.seoDescription,
+    };
+  });
+}
+
+export function listPublishedProducts(): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .where(eq(products.status, "published"))
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function listAllCategories() {
+  ensureSeededOnce();
+  const db = getDb();
+  return db
+    .select()
+    .from(categories)
+    .orderBy(asc(categories.sortOrder), asc(categories.name))
+    .all();
+}
+
+export function getPublishedProductBySlug(slug: string): HydratedProduct | null {
+  ensureSeededOnce();
+  const db = getDb();
+  const row = db
+    .select()
+    .from(products)
+    .where(eq(products.slug, slug))
+    .get();
+  if (!row || row.status !== "published") return null;
+  return hydrateProducts([row])[0] ?? null;
+}
+
+export function listAdminProducts(): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function getAdminProductById(id: string): HydratedProduct | null {
+  ensureSeededOnce();
+  const db = getDb();
+  const row = db.select().from(products).where(eq(products.id, id)).get();
+  if (!row) return null;
+  return hydrateProducts([row])[0] ?? null;
+}
+
+export function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+export interface UpsertProductInput {
+  name: string;
+  slug?: string;
+  categoryId: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  garmentKind?: string;
+  colorHex?: string;
+  status?: ProductStatus;
+  featured?: boolean;
+  showOnRail?: boolean;
+  sortOrder?: number;
+  basePriceMinor: number;
+  salePriceMinor?: number | null;
+  saleStartsAt?: string | null;
+  saleEndsAt?: string | null;
+  details?: string[];
+  frontImage?: string | null;
+  backImage?: string | null;
+  sideImage?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  gallery?: { url: string; alt: string; label?: string | null }[];
+  variants?: {
+    id?: string;
+    sku: string;
+    size: string;
+    color?: string;
+    priceMinor?: number | null;
+    stockQuantity: number;
+    lowStockThreshold?: number;
+    allowBackorder?: boolean;
+    isActive?: boolean;
+  }[];
+}
+
+export function createAdminProduct(
+  input: UpsertProductInput,
+  actorUserId: string,
+): HydratedProduct {
+  const sqlite = getSqlite();
+  const db = getDb();
+  const now = new Date().toISOString();
+  const baseSlug = slugify(input.slug || input.name) || `piece-${Date.now()}`;
+
+  const productId = sqlite.transaction(() => {
+    let finalSlug = baseSlug;
+    let suffix = 2;
+    while (db.select({ id: products.id }).from(products).where(eq(products.slug, finalSlug)).get()) {
+      finalSlug = `${baseSlug}-${suffix++}`;
+    }
+
+    const id = `prod_${crypto.randomUUID().slice(0, 12)}`;
+    db.insert(products)
+      .values({
+        id,
+        slug: finalSlug,
+        name: input.name.trim(),
+        shortDescription: input.shortDescription?.trim() || null,
+        description: input.description?.trim() || null,
+        categoryId: input.categoryId,
+        garmentKind: input.garmentKind || "tee",
+        colorHex: input.colorHex || "#141415",
+        status: input.status ?? "published",
+        featured: input.featured ?? false,
+        showOnRail: input.showOnRail ?? true,
+        sortOrder: input.sortOrder ?? 99,
+        basePriceMinor: input.basePriceMinor,
+        salePriceMinor: input.salePriceMinor ?? null,
+        saleStartsAt: input.saleStartsAt || null,
+        saleEndsAt: input.saleEndsAt || null,
+        detailsJson: JSON.stringify(input.details ?? []),
+        frontImage: input.frontImage || null,
+        backImage: input.backImage || null,
+        sideImage: input.sideImage || null,
+        seoTitle: input.seoTitle?.trim() || `${input.name.trim()} — DRIP 4`,
+        seoDescription: input.seoDescription?.trim() || input.description?.trim() || null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    (input.gallery ?? []).forEach((g, idx) => {
+      db.insert(productMedia)
+        .values({
+          id: crypto.randomUUID(),
+          productId: id,
+          url: g.url,
+          alt: g.alt || input.name,
+          label: g.label ?? null,
+          kind: "lookbook",
+          sortOrder: idx + 1,
+          createdAt: now,
+        })
+        .run();
+    });
+
+    const variantsToCreate =
+      input.variants && input.variants.length > 0
+        ? input.variants
+        : ["S", "M", "L", "XL"].map((size) => ({
+            sku: `D4-${finalSlug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)}-${size}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+            size,
+            color: "Standard",
+            priceMinor: null,
+            stockQuantity: 10,
+            lowStockThreshold: 4,
+            allowBackorder: false,
+            isActive: true,
+          }));
+
+    for (const v of variantsToCreate) {
+      const variantId = crypto.randomUUID();
+      db.insert(productVariants)
+        .values({
+          id: variantId,
+          productId: id,
+          sku: v.sku.trim(),
+          size: v.size.trim(),
+          color: (v.color ?? "Standard").trim(),
+          priceMinor: v.priceMinor ?? null,
+          stockQuantity: v.stockQuantity,
+          lowStockThreshold: v.lowStockThreshold ?? 4,
+          allowBackorder: v.allowBackorder ?? false,
+          isActive: v.isActive ?? true,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+
+      if (v.stockQuantity > 0) {
+        db.insert(stockMovements)
+          .values({
+            id: crypto.randomUUID(),
+            variantId,
+            delta: v.stockQuantity,
+            balanceAfter: v.stockQuantity,
+            reason: "manual_adjustment",
+            referenceType: "product_create",
+            referenceId: id,
+            note: "Initial stock on product creation",
+            actorUserId,
+            createdAt: now,
+          })
+          .run();
+      }
+    }
+
+    return id;
+  }).immediate();
+
+  return getAdminProductById(productId)!;
+}
+
+export function updateAdminProduct(
+  id: string,
+  input: Partial<UpsertProductInput>,
+  actorUserId: string,
+): HydratedProduct {
+  const sqlite = getSqlite();
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  sqlite.transaction(() => {
+    const existing = db.select().from(products).where(eq(products.id, id)).get();
+    if (!existing) {
+      throw new Error("Product not found.");
+    }
+
+    db.update(products)
+      .set({
+        name: input.name !== undefined ? input.name.trim() : existing.name,
+        slug: input.slug !== undefined ? slugify(input.slug) || existing.slug : existing.slug,
+        categoryId: input.categoryId ?? existing.categoryId,
+        shortDescription:
+          input.shortDescription !== undefined
+            ? input.shortDescription?.trim() || null
+            : existing.shortDescription,
+        description:
+          input.description !== undefined
+            ? input.description?.trim() || null
+            : existing.description,
+        garmentKind: input.garmentKind ?? existing.garmentKind,
+        colorHex: input.colorHex ?? existing.colorHex,
+        status: input.status ?? existing.status,
+        featured: input.featured ?? existing.featured,
+        showOnRail: input.showOnRail ?? existing.showOnRail,
+        sortOrder: input.sortOrder ?? existing.sortOrder,
+        basePriceMinor: input.basePriceMinor ?? existing.basePriceMinor,
+        salePriceMinor:
+          input.salePriceMinor !== undefined ? input.salePriceMinor : existing.salePriceMinor,
+        saleStartsAt:
+          input.saleStartsAt !== undefined ? input.saleStartsAt || null : existing.saleStartsAt,
+        saleEndsAt:
+          input.saleEndsAt !== undefined ? input.saleEndsAt || null : existing.saleEndsAt,
+        detailsJson:
+          input.details !== undefined ? JSON.stringify(input.details) : existing.detailsJson,
+        frontImage: input.frontImage !== undefined ? input.frontImage : existing.frontImage,
+        backImage: input.backImage !== undefined ? input.backImage : existing.backImage,
+        sideImage: input.sideImage !== undefined ? input.sideImage : existing.sideImage,
+        seoTitle: input.seoTitle !== undefined ? input.seoTitle : existing.seoTitle,
+        seoDescription:
+          input.seoDescription !== undefined ? input.seoDescription : existing.seoDescription,
+        updatedAt: now,
+      })
+      .where(eq(products.id, id))
+      .run();
+
+    if (input.gallery !== undefined) {
+      db.delete(productMedia).where(eq(productMedia.productId, id)).run();
+      input.gallery.forEach((g, idx) => {
+        db.insert(productMedia)
+          .values({
+            id: crypto.randomUUID(),
+            productId: id,
+            url: g.url,
+            alt: g.alt || existing.name,
+            label: g.label ?? null,
+            kind: "lookbook",
+            sortOrder: idx + 1,
+            createdAt: now,
+          })
+          .run();
+      });
+    }
+
+    if (input.variants !== undefined) {
+      for (const v of input.variants) {
+        if (v.id) {
+          const prev = db
+            .select()
+            .from(productVariants)
+            .where(eq(productVariants.id, v.id))
+            .get();
+          if (prev && prev.productId === id) {
+            const delta = v.stockQuantity - prev.stockQuantity;
+            db.update(productVariants)
+              .set({
+                sku: v.sku.trim(),
+                size: v.size.trim(),
+                color: (v.color ?? prev.color).trim(),
+                priceMinor: v.priceMinor !== undefined ? v.priceMinor : prev.priceMinor,
+                stockQuantity: v.stockQuantity,
+                lowStockThreshold: v.lowStockThreshold ?? prev.lowStockThreshold,
+                allowBackorder: v.allowBackorder ?? prev.allowBackorder,
+                isActive: v.isActive ?? prev.isActive,
+                updatedAt: now,
+              })
+              .where(eq(productVariants.id, v.id))
+              .run();
+
+            if (delta !== 0) {
+              db.insert(stockMovements)
+                .values({
+                  id: crypto.randomUUID(),
+                  variantId: v.id,
+                  delta,
+                  balanceAfter: v.stockQuantity,
+                  reason: "manual_adjustment",
+                  referenceType: "product_edit",
+                  referenceId: id,
+                  note: "Stock updated in product editor",
+                  actorUserId,
+                  createdAt: now,
+                })
+                .run();
+            }
+          }
+        } else {
+          const newVarId = crypto.randomUUID();
+          db.insert(productVariants)
+            .values({
+              id: newVarId,
+              productId: id,
+              sku: v.sku.trim(),
+              size: v.size.trim(),
+              color: (v.color ?? "Standard").trim(),
+              priceMinor: v.priceMinor ?? null,
+              stockQuantity: v.stockQuantity,
+              lowStockThreshold: v.lowStockThreshold ?? 4,
+              allowBackorder: v.allowBackorder ?? false,
+              isActive: v.isActive ?? true,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .run();
+
+          if (v.stockQuantity > 0) {
+            db.insert(stockMovements)
+              .values({
+                id: crypto.randomUUID(),
+                variantId: newVarId,
+                delta: v.stockQuantity,
+                balanceAfter: v.stockQuantity,
+                reason: "manual_adjustment",
+                referenceType: "product_edit",
+                referenceId: id,
+                note: "New variant created",
+                actorUserId,
+                createdAt: now,
+              })
+              .run();
+          }
+        }
+      }
+    }
+  }).immediate();
+
+  return getAdminProductById(id)!;
+}
+
+export function deleteAdminProduct(id: string): void {
+  const db = getDb();
+  const existing = db.select().from(products).where(eq(products.id, id)).get();
+  if (!existing) throw new Error("Product not found.");
+  db.delete(products).where(eq(products.id, id)).run();
+}

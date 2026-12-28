@@ -1,54 +1,68 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
-import { ArrowRight, Check, Menu, Minus, Plus, Search, ShoppingBag, X } from "lucide-react";
-import { Drip4Logo } from "@/components/drip4-mark";
 import {
-  formatBDT,
-  STORE_CATEGORIES,
-  type CategoryId,
-  type GarmentSize,
-  type StoreGarment,
-} from "@/lib/catalog";
+  ArrowRight,
+  Menu,
+  Minus,
+  Plus,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  User,
+  X,
+} from "lucide-react";
+import { Drip4Logo } from "@/components/drip4-mark";
+import { formatMoneyMinor } from "@/lib/domain/money";
+import type { HydratedCart } from "@/lib/domain/cart-service";
+import type { HydratedProduct } from "@/lib/domain/catalog-service";
 
-export interface BagLineItem {
-  key: string;
-  garment: StoreGarment;
-  size: GarmentSize;
-  quantity: number;
+export interface HeaderCategory {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface HeaderAuthState {
+  user: { id: string; email: string; fullName: string; role: string } | null;
+  isStaff: boolean;
 }
 
 export interface SiteHeaderProps {
-  catalog: StoreGarment[];
-  activeCategory: CategoryId;
-  onCategoryChange: (category: CategoryId) => void;
-  onSelectGarment: (id: string) => void;
-  bagItems: BagLineItem[];
+  products: HydratedProduct[];
+  categories: HeaderCategory[];
+  activeCategory: string;
+  onCategoryChange?: (categorySlug: string) => void;
+  onSelectProduct?: (productId: string) => void;
+  cart: HydratedCart | null;
   bagOpen: boolean;
   onBagOpenChange: (open: boolean) => void;
-  onUpdateQuantity: (key: string, delta: number) => void;
-  onRemoveItem: (key: string) => void;
-  onClearBag: () => void;
+  onUpdateCartQuantity: (variantId: string, delta: number) => void;
+  onRemoveCartVariant: (variantId: string) => void;
+  announcementBar?: string;
+  auth?: HeaderAuthState;
 }
 
 export function SiteHeader({
-  catalog,
+  products,
+  categories,
   activeCategory,
   onCategoryChange,
-  onSelectGarment,
-  bagItems,
+  onSelectProduct,
+  cart,
   bagOpen,
   onBagOpenChange,
-  onUpdateQuantity,
-  onRemoveItem,
-  onClearBag,
+  onUpdateCartQuantity,
+  onRemoveCartVariant,
+  announcementBar,
+  auth,
 }: SiteHeaderProps) {
   const [scrolled, setScrolled] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const [orderPlaced, setOrderPlaced] = React.useState(false);
 
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const searchTriggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -62,7 +76,6 @@ export function SiteHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K opens search; Escape closes any open surface
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -90,14 +103,12 @@ export function SiteHeader({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [searchOpen, bagOpen, menuOpen, onBagOpenChange]);
 
-  // Focus search input when overlay opens
   React.useEffect(() => {
     if (!searchOpen) return;
     const id = requestAnimationFrame(() => searchInputRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [searchOpen]);
 
-  // Lock body scroll while drawers or search curtain are open
   React.useEffect(() => {
     if (!searchOpen && !bagOpen && !menuOpen) return;
     const prev = document.body.style.overflow;
@@ -107,79 +118,76 @@ export function SiteHeader({
     };
   }, [searchOpen, bagOpen, menuOpen]);
 
-  const showOrderConfirmation = orderPlaced && bagItems.length === 0;
+  const navCategories = React.useMemo(
+    () => [{ id: "all", slug: "all", name: "All" }, ...categories],
+    [categories],
+  );
 
   const categoryCounts = React.useMemo(() => {
-    const counts: Record<CategoryId, number> = {
-      all: catalog.length,
-      "full-sleeves": 0,
-      hoodies: 0,
-      knitwear: 0,
-    };
-    for (const item of catalog) {
-      counts[item.category] += 1;
+    const counts: Record<string, number> = { all: products.length };
+    for (const p of products) {
+      counts[p.categorySlug] = (counts[p.categorySlug] ?? 0) + 1;
     }
     return counts;
-  }, [catalog]);
+  }, [products]);
 
   const filteredSearchItems = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter((item) => {
+    if (!q) return products;
+    return products.filter((item) => {
       const haystack = [
         item.name,
         item.categoryLabel,
         item.description ?? "",
-        item.tag ?? "",
-        String(item.price),
-        ...(item.details ?? []),
+        item.priceFormatted,
+        ...item.details,
+        ...item.variants.map((v) => `${v.sku} ${v.size}`),
       ]
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [catalog, query]);
+  }, [products, query]);
 
-  const bagCount = React.useMemo(
-    () => bagItems.reduce((sum, line) => sum + line.quantity, 0),
-    [bagItems],
-  );
+  const bagCount = cart?.itemCount ?? 0;
+  const bagSubtotalMinor = cart?.subtotalMinor ?? 0;
+  const bagLines = cart?.items ?? [];
 
-  const bagSubtotal = React.useMemo(
-    () => bagItems.reduce((sum, line) => sum + line.garment.price * line.quantity, 0),
-    [bagItems],
-  );
-
-  const handleCategoryClick = (category: CategoryId) => {
-    onCategoryChange(category);
+  const handleCategoryClick = (slug: string) => {
+    onCategoryChange?.(slug);
     setMenuOpen(false);
     setSearchOpen(false);
   };
 
   const handleBrandReset = () => {
-    onCategoryChange("all");
+    if (onCategoryChange) {
+      onCategoryChange("all");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     setSearchOpen(false);
     setMenuOpen(false);
     onBagOpenChange(false);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleSearchSelect = (garment: StoreGarment) => {
+  const handleSearchSelect = (item: HydratedProduct) => {
     setSearchOpen(false);
     setQuery("");
-    if (activeCategory !== "all" && activeCategory !== garment.category) {
-      onCategoryChange("all");
+    if (onSelectProduct) {
+      if (activeCategory !== "all" && activeCategory !== item.categorySlug) {
+        onCategoryChange?.("all");
+      }
+      onSelectProduct(item.id);
     }
-    onSelectGarment(garment.id);
-  };
-
-  const handleCheckout = () => {
-    setOrderPlaced(true);
-    onClearBag();
   };
 
   return (
     <>
+      {announcementBar?.trim() && (
+        <div className="w-full bg-foreground px-4 py-1.5 text-center text-[11px] font-medium tracking-[0.06em] text-background">
+          {announcementBar}
+        </div>
+      )}
+
       <header
         data-scrolled={scrolled || undefined}
         className={`sticky top-0 z-40 w-full transition-[background-color,border-color,box-shadow] duration-300 ${
@@ -209,23 +217,37 @@ export function SiteHeader({
               </span>
             </button>
 
-            <nav aria-label="Product categories" className="hidden h-full items-stretch gap-7 lg:flex">
-              {STORE_CATEGORIES.map((category) => {
-                const isActive = activeCategory === category.id;
-                const count = categoryCounts[category.id];
+            <nav aria-label="Product categories" className="hidden h-full items-stretch gap-6 lg:flex">
+              {navCategories.slice(0, 5).map((category) => {
+                const isActive = activeCategory === category.slug;
+                const count = categoryCounts[category.slug] ?? 0;
+                if (!onCategoryChange) {
+                  return (
+                    <Link
+                      key={category.slug}
+                      href={category.slug === "all" ? "/shop" : `/shop?category=${category.slug}`}
+                      className={`group relative inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+                        isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span>{category.name}</span>
+                      <span className="-mt-2 text-[10px] tabular-nums text-muted-foreground/65">
+                        {String(count).padStart(2, "0")}
+                      </span>
+                    </Link>
+                  );
+                }
                 return (
                   <button
-                    key={category.id}
+                    key={category.slug}
                     type="button"
                     aria-current={isActive ? "true" : undefined}
-                    onClick={() => handleCategoryClick(category.id)}
+                    onClick={() => handleCategoryClick(category.slug)}
                     className={`group relative inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background ${
-                      isActive
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
+                      isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <span>{category.label}</span>
+                    <span>{category.name}</span>
                     <span
                       className={`-mt-2 text-[10px] tabular-nums transition-colors ${
                         isActive
@@ -246,23 +268,39 @@ export function SiteHeader({
                   </button>
                 );
               })}
+              <Link
+                href="/shop"
+                className="inline-flex items-center text-[13px] font-medium tracking-[-0.01em] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Catalog
+              </Link>
             </nav>
           </div>
 
           {/* Center Zone: Architectural DRIP 4 Brand Lockup */}
           <div className="justify-self-center">
-            <button
-              type="button"
-              onClick={handleBrandReset}
-              aria-label="DRIP 4 — Show all pieces"
-              className="group inline-flex items-center justify-center rounded-lg px-3 py-1.5 outline-none transition-opacity duration-200 hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Drip4Logo />
-            </button>
+            {onCategoryChange ? (
+              <button
+                type="button"
+                onClick={handleBrandReset}
+                aria-label="DRIP 4 — Show all pieces"
+                className="group inline-flex items-center justify-center rounded-lg px-3 py-1.5 outline-none transition-opacity duration-200 hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Drip4Logo />
+              </button>
+            ) : (
+              <Link
+                href="/"
+                aria-label="DRIP 4 Home"
+                className="group inline-flex items-center justify-center rounded-lg px-3 py-1.5 outline-none transition-opacity duration-200 hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Drip4Logo />
+              </Link>
+            )}
           </div>
 
-          {/* Right Zone: Editorial Utility Controls (Search · BDT ৳ · Bag) */}
-          <div className="flex items-center gap-1 justify-self-end sm:gap-2 lg:gap-4">
+          {/* Right Zone: Editorial Utility Controls (Search · Account/Admin · BDT ৳ · Bag) */}
+          <div className="flex items-center gap-1 justify-self-end sm:gap-2 lg:gap-3">
             <button
               ref={searchTriggerRef}
               type="button"
@@ -286,9 +324,30 @@ export function SiteHeader({
               </kbd>
             </button>
 
+            {auth?.isStaff && (
+              <Link
+                href="/admin"
+                className="hidden h-9 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-muted lg:inline-flex"
+              >
+                <ShieldCheck className="size-3.5" strokeWidth={1.7} />
+                <span>Admin</span>
+              </Link>
+            )}
+
+            <Link
+              href="/account"
+              aria-label={auth?.user ? `Account (${auth.user.fullName})` : "Sign in or account"}
+              className="hidden h-10 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium tracking-[-0.01em] text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+            >
+              <User className="size-[17px] shrink-0" strokeWidth={1.6} />
+              <span className="hidden xl:inline">
+                {auth?.user ? auth.user.fullName.split(" ")[0] : "Account"}
+              </span>
+            </Link>
+
             <span
               aria-label="Currency Bangladeshi Taka"
-              className="hidden select-none items-center gap-1.5 border-l border-border/70 pl-4 text-[12px] font-medium tracking-[0.04em] text-muted-foreground lg:inline-flex"
+              className="hidden select-none items-center gap-1 border-l border-border/70 pl-3 text-[12px] font-medium tracking-[0.04em] text-muted-foreground lg:inline-flex"
             >
               <span>BDT</span>
               <span className="text-foreground/80">৳</span>
@@ -338,7 +397,6 @@ export function SiteHeader({
             />
             <div className="animate-in fade-in slide-in-from-top-2 relative z-10 w-full border-b border-border bg-background shadow-[0_24px_64px_-16px_oklch(0.145_0_0/0.2)] [animation-duration:220ms] motion-reduce:animate-none">
               <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-                {/* Oversized Hairline Search Input Row */}
                 <div className="flex items-center gap-4 border-b border-foreground/20 pb-4 transition-colors focus-within:border-foreground">
                   <Search className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.6} />
                   <input
@@ -346,7 +404,7 @@ export function SiteHeader({
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search hoodies, Adrenaline sleeves, knitwear, ৳999…"
+                    placeholder="Search hoodies, Adrenaline sleeves, knitwear, SKU, ৳999…"
                     aria-label="Search pieces"
                     className="w-full bg-transparent text-lg font-normal tracking-tight text-foreground placeholder:text-muted-foreground/75 focus:outline-none sm:text-2xl"
                   />
@@ -372,51 +430,59 @@ export function SiteHeader({
                   </button>
                 </div>
 
-                {/* Quick Category Filter Bar */}
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    {STORE_CATEGORIES.map((category) => (
+                    {navCategories.map((category) => (
                       <button
-                        key={category.id}
+                        key={category.slug}
                         type="button"
-                        onClick={() => handleCategoryClick(category.id)}
+                        onClick={() => handleCategoryClick(category.slug)}
                         className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          activeCategory === category.id
+                          activeCategory === category.slug
                             ? "border-foreground bg-foreground text-background"
                             : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
                         }`}
                       >
-                        {category.label}{" "}
+                        {category.name}{" "}
                         <span className="ml-0.5 tabular-nums opacity-70">
-                          {categoryCounts[category.id]}
+                          {categoryCounts[category.slug] ?? 0}
                         </span>
                       </button>
                     ))}
                   </div>
-                  <p className="text-xs tabular-nums text-muted-foreground">
-                    {filteredSearchItems.length}{" "}
-                    {filteredSearchItems.length === 1 ? "piece" : "pieces"}
-                  </p>
+                  <div className="flex items-center gap-4 text-xs">
+                    <Link
+                      href="/orders/track"
+                      onClick={() => setSearchOpen(false)}
+                      className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
+                      Track order
+                    </Link>
+                    <p className="tabular-nums text-muted-foreground">
+                      {filteredSearchItems.length}{" "}
+                      {filteredSearchItems.length === 1 ? "piece" : "pieces"}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Live Visual Garment Results */}
                 <div className="mt-6 max-h-[58vh] overflow-y-auto pb-2">
                   {filteredSearchItems.length > 0 ? (
                     <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                      {filteredSearchItems.map((item) => (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            onClick={() => handleSearchSelect(item)}
-                            className="group flex w-full flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background rounded-xl"
-                          >
+                      {filteredSearchItems.map((item) => {
+                        const cardInner = (
+                          <>
                             <div className="relative flex aspect-[200/270] w-full items-center justify-center overflow-hidden rounded-xl bg-muted/45 p-3 transition-colors duration-200 group-hover:bg-muted/80">
-                              {item.image && (
+                              {item.frontImage && (
                                 <img
-                                  src={item.image}
+                                  src={item.frontImage}
                                   alt={item.name}
                                   className="h-full w-auto object-contain transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:scale-[1.03] motion-reduce:transition-none"
                                 />
+                              )}
+                              {item.totalStock === 0 && (
+                                <span className="absolute right-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                  Sold out
+                                </span>
                               )}
                             </div>
                             <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -424,15 +490,36 @@ export function SiteHeader({
                                 {item.name}
                               </span>
                               <span className="shrink-0 text-[12px] font-medium tabular-nums text-muted-foreground">
-                                {formatBDT(item.price)}
+                                {item.priceFormatted}
                               </span>
                             </div>
                             <span className="mt-0.5 text-[11px] text-muted-foreground">
                               {item.categoryLabel}
                             </span>
-                          </button>
-                        </li>
-                      ))}
+                          </>
+                        );
+                        return (
+                          <li key={item.id}>
+                            {onSelectProduct ? (
+                              <button
+                                type="button"
+                                onClick={() => handleSearchSelect(item)}
+                                className="group flex w-full flex-col rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+                              >
+                                {cardInner}
+                              </button>
+                            ) : (
+                              <Link
+                                href={`/products/${item.slug}`}
+                                onClick={() => setSearchOpen(false)}
+                                className="group flex w-full flex-col rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {cardInner}
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -451,7 +538,7 @@ export function SiteHeader({
                         }}
                         className="mt-4 rounded-full border border-border px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                       >
-                        Show all 6 pieces
+                        Show all pieces
                       </button>
                     </div>
                   )}
@@ -490,27 +577,58 @@ export function SiteHeader({
               </div>
 
               <nav aria-label="Mobile categories" className="flex flex-1 flex-col gap-1 p-4">
-                {STORE_CATEGORIES.map((category) => {
-                  const isActive = activeCategory === category.id;
+                {navCategories.map((category) => {
+                  const isActive = activeCategory === category.slug;
                   return (
                     <button
-                      key={category.id}
+                      key={category.slug}
                       type="button"
                       aria-current={isActive ? "true" : undefined}
-                      onClick={() => handleCategoryClick(category.id)}
-                      className={`flex items-center justify-between rounded-xl px-4 py-3.5 text-left text-base font-medium tracking-tight transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      onClick={() => handleCategoryClick(category.slug)}
+                      className={`flex items-center justify-between rounded-xl px-4 py-3 text-left text-base font-medium tracking-tight transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         isActive
                           ? "bg-muted text-foreground"
                           : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                       }`}
                     >
-                      <span>{category.label}</span>
+                      <span>{category.name}</span>
                       <span className="text-xs tabular-nums text-muted-foreground">
-                        {String(categoryCounts[category.id]).padStart(2, "0")}
+                        {String(categoryCounts[category.slug] ?? 0).padStart(2, "0")}
                       </span>
                     </button>
                   );
                 })}
+                <div className="my-2 border-t border-border/60" />
+                <Link
+                  href="/shop"
+                  onClick={() => setMenuOpen(false)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted/50"
+                >
+                  Full Catalog
+                </Link>
+                <Link
+                  href="/orders/track"
+                  onClick={() => setMenuOpen(false)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted/50"
+                >
+                  Track Order
+                </Link>
+                <Link
+                  href="/account"
+                  onClick={() => setMenuOpen(false)}
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted/50"
+                >
+                  {auth?.user ? `Account (${auth.user.fullName})` : "Sign In / Account"}
+                </Link>
+                {auth?.isStaff && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-xl bg-foreground px-4 py-2.5 text-sm font-medium text-background"
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
               </nav>
 
               <div className="border-t border-border/70 p-5">
@@ -528,10 +646,6 @@ export function SiteHeader({
                   </span>
                   <ArrowRight className="size-4 text-muted-foreground" strokeWidth={1.6} />
                 </button>
-                <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Currency</span>
-                  <span className="font-medium text-foreground">BDT ৳</span>
-                </div>
               </div>
             </div>
           </div>,
@@ -573,35 +687,9 @@ export function SiteHeader({
               </div>
 
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {showOrderConfirmation ? (
+                {bagLines.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-                    <span className="flex size-11 items-center justify-center rounded-full bg-foreground text-background">
-                      <Check className="size-5" strokeWidth={1.8} />
-                    </span>
-                    <h3 className="mt-4 text-lg font-medium tracking-tight text-foreground">
-                      Order request ready
-                    </h3>
-                    <p className="mt-1.5 max-w-[28ch] text-sm leading-relaxed text-muted-foreground">
-                      Your DRIP 4 selection has been reserved. Connect a checkout provider to
-                      finalize live orders.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOrderPlaced(false);
-                        onBagOpenChange(false);
-                      }}
-                      className="mt-6 rounded-full bg-foreground px-5 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90"
-                    >
-                      Back to the rail
-                    </button>
-                  </div>
-                ) : bagItems.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-                    <ShoppingBag
-                      className="size-9 text-muted-foreground/50"
-                      strokeWidth={1.3}
-                    />
+                    <ShoppingBag className="size-9 text-muted-foreground/50" strokeWidth={1.3} />
                     <h3 className="mt-4 text-base font-medium tracking-tight text-foreground">
                       Your bag is empty
                     </h3>
@@ -619,37 +707,38 @@ export function SiteHeader({
                   </div>
                 ) : (
                   <ul className="divide-y divide-border/70">
-                    {bagItems.map((line) => (
-                      <li key={line.key} className="flex gap-4 py-4 first:pt-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onBagOpenChange(false);
-                            onSelectGarment(line.garment.id);
-                          }}
+                    {bagLines.map((line) => (
+                      <li key={line.itemId} className="flex gap-4 py-4 first:pt-0">
+                        <Link
+                          href={`/products/${line.slug}`}
+                          onClick={() => onBagOpenChange(false)}
                           className="relative flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/45 p-2 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {line.garment.image && (
+                          {line.image && (
                             <img
-                              src={line.garment.image}
-                              alt={line.garment.name}
+                              src={line.image}
+                              alt={line.name}
                               className="h-full w-auto object-contain"
                             />
                           )}
-                        </button>
+                        </Link>
 
                         <div className="flex min-w-0 flex-1 flex-col justify-between">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-medium tracking-tight text-foreground">
-                                {line.garment.name}
-                              </p>
+                              <Link
+                                href={`/products/${line.slug}`}
+                                onClick={() => onBagOpenChange(false)}
+                                className="block truncate text-sm font-medium tracking-tight text-foreground hover:underline"
+                              >
+                                {line.name}
+                              </Link>
                               <p className="mt-0.5 text-xs text-muted-foreground">
-                                Size {line.size} · {formatBDT(line.garment.price)}
+                                Size {line.size} · {formatMoneyMinor(line.unitPriceMinor)}
                               </p>
                             </div>
                             <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
-                              {formatBDT(line.garment.price * line.quantity)}
+                              {formatMoneyMinor(line.lineTotalMinor)}
                             </p>
                           </div>
 
@@ -657,8 +746,8 @@ export function SiteHeader({
                             <div className="inline-flex items-center rounded-full border border-border">
                               <button
                                 type="button"
-                                aria-label={`Decrease quantity of ${line.garment.name}`}
-                                onClick={() => onUpdateQuantity(line.key, -1)}
+                                aria-label={`Decrease quantity of ${line.name}`}
+                                onClick={() => onUpdateCartQuantity(line.variantId, -1)}
                                 className="inline-flex size-7 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 <Minus className="size-3" strokeWidth={1.8} />
@@ -668,8 +757,8 @@ export function SiteHeader({
                               </span>
                               <button
                                 type="button"
-                                aria-label={`Increase quantity of ${line.garment.name}`}
-                                onClick={() => onUpdateQuantity(line.key, 1)}
+                                aria-label={`Increase quantity of ${line.name}`}
+                                onClick={() => onUpdateCartQuantity(line.variantId, 1)}
                                 className="inline-flex size-7 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 <Plus className="size-3" strokeWidth={1.8} />
@@ -678,7 +767,7 @@ export function SiteHeader({
 
                             <button
                               type="button"
-                              onClick={() => onRemoveItem(line.key)}
+                              onClick={() => onRemoveCartVariant(line.variantId)}
                               className="text-xs text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
                             >
                               Remove
@@ -691,25 +780,27 @@ export function SiteHeader({
                 )}
               </div>
 
-              {bagItems.length > 0 && (
+              {bagLines.length > 0 && (
                 <div className="border-t border-border/80 bg-background px-6 py-5">
                   <div className="flex items-baseline justify-between">
                     <span className="text-sm text-muted-foreground">Subtotal</span>
                     <span className="text-lg font-semibold tracking-tight tabular-nums text-foreground">
-                      {formatBDT(bagSubtotal)}
+                      {formatMoneyMinor(bagSubtotalMinor)}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Delivery and taxes calculated at checkout.
+                    Delivery zone, coupons, and tax calculated authoritatively at checkout.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleCheckout}
+                  <Link
+                    href="/checkout"
+                    onClick={() => onBagOpenChange(false)}
                     className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-sm outline-none transition-[transform,opacity] hover:opacity-92 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
-                    <span>Checkout</span>
-                    <span className="tabular-nums opacity-80">· {formatBDT(bagSubtotal)}</span>
-                  </button>
+                    <span>Proceed to Checkout</span>
+                    <span className="tabular-nums opacity-80">
+                      · {formatMoneyMinor(bagSubtotalMinor)}
+                    </span>
+                  </Link>
                 </div>
               )}
             </div>
