@@ -1,7 +1,24 @@
 "use client";
 
 import * as React from "react";
-import { Download, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Download, Package, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTextareaClass,
+  adminTheadClass,
+  triggerCsvDownload,
+  useAdminTheme,
+} from "@/components/admin/admin-ui";
 import type { HydratedProduct } from "@/lib/domain/catalog-service";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
@@ -23,6 +40,7 @@ interface VariantDraft {
 }
 
 export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
+  const { theme } = useAdminTheme();
   const [products, setProducts] = React.useState<HydratedProduct[]>([]);
   const [categories, setCategories] = React.useState<CategoryRow[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -256,59 +274,59 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Products & Variants</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Changes sync immediately to the DRIP 4 rail hero, search curtain, and catalog.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products…"
-            className="h-9 rounded-full border border-border bg-background px-4 text-xs focus:border-foreground focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => window.location.assign("/api/admin/products/csv")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted"
-          >
-            <Download className="size-3.5" />
-            Export CSV
-          </button>
-          {canWrite && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setCsvModalOpen((v) => !v);
-                  setError(null);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted"
-              >
-                <Upload className="size-3.5" />
-                Import CSV
-              </button>
-              <button
-                type="button"
-                onClick={() => openEditor("new")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-xs font-medium text-background"
-              >
-                <Plus className="size-3.5" />
-                Add product
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Products & Variants"
+        description="Edits sync immediately to the DRIP 4 interactive rail, search curtain, and catalog pages."
+        actions={
+          <>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search products…"
+              className={`${adminInputClass} w-48`}
+            />
+            <button
+              type="button"
+              onClick={() => triggerCsvDownload("/api/admin/products/csv", "drip4-products.csv")}
+              className={adminBtnSecondary}
+            >
+              <Download className="size-3.5" />
+              Export CSV
+            </button>
+            {canWrite && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCsvModalOpen((v) => !v);
+                    setError(null);
+                  }}
+                  className={adminBtnSecondary}
+                >
+                  <Upload className="size-3.5" />
+                  Import CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditor("new")}
+                  className={adminBtnPrimary}
+                >
+                  <Plus className="size-3.5" />
+                  Add product
+                </button>
+              </>
+            )}
+          </>
+        }
+      />
 
       {csvModalOpen && canWrite && (
-        <div className="space-y-3 rounded-2xl border border-border bg-muted/20 p-5 text-xs">
+        <div className={`${adminSurfaceClass} space-y-3 p-5 text-xs`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium">Bulk CSV Import (Update Stock/Prices or Add SKUs)</h2>
+            <h2 className="text-sm font-semibold">
+              Bulk CSV Import (Update Stock/Prices or Add SKUs)
+            </h2>
             <button
               type="button"
               onClick={() => setCsvModalOpen(false)}
@@ -318,14 +336,16 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
             </button>
           </div>
           <p className="text-muted-foreground">
-            Export your current CSV first as a template, edit <code className="font-mono">stock_quantity</code> or <code className="font-mono">base_price_bdt</code>, and paste below.
+            Export your current CSV first as a template, edit{" "}
+            <code className="font-mono">stock_quantity</code> or{" "}
+            <code className="font-mono">base_price_bdt</code>, and paste below.
           </p>
           <textarea
             rows={5}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder="sku,stock_quantity,base_price_bdt"
-            className="w-full rounded-xl border border-border bg-background p-3 font-mono text-xs"
+            className={`${adminTextareaClass} font-mono`}
           />
           <button
             type="button"
@@ -353,25 +373,28 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                 setCsvBusy(false);
               }
             }}
-            className="rounded-full bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
+            className={adminBtnPrimary}
           >
             {csvBusy ? "Importing…" : "Run CSV Import"}
           </button>
         </div>
       )}
 
-      {message && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-foreground">
-          {message}
-        </p>
-      )}
+      {message && <AdminNotice>{message}</AdminNotice>}
+      {error && !editing && <AdminNotice tone="danger">{error}</AdminNotice>}
 
       {loading ? (
-        <p className="py-10 text-sm text-muted-foreground">Loading catalog…</p>
+        <AdminSkeletonTable rows={6} />
+      ) : filtered.length === 0 ? (
+        <AdminEmptyState
+          icon={<Package className="size-5" />}
+          title="No matching products"
+          description="Clear your search filter or add a new garment to the DRIP 4 catalog."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className={adminTableWrapClass}>
+          <table className="w-full text-left text-xs">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-3">Piece</th>
                 <th className="px-4 py-3">Category</th>
@@ -381,12 +404,12 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {filtered.map((p) => (
-                <tr key={p.id} className="hover:bg-muted/20">
+                <tr key={p.id} className="transition-colors hover:bg-muted/35">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-muted/50 p-1">
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-[var(--admin-thumb-mat)] p-1">
                         {p.frontImage && (
                           <img
                             src={p.frontImage}
@@ -397,26 +420,30 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                       </div>
                       <div>
                         <p className="font-medium text-foreground">{p.name}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[11px] text-muted-foreground">
                           /{p.slug} · {p.variants.length} sizes
                           {p.showOnRail ? " · On rail" : ""}
                         </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{p.categoryLabel}</td>
-                  <td className="px-4 py-3 font-medium tabular-nums">
+                  <td className="px-4 py-3 text-muted-foreground">{p.categoryLabel}</td>
+                  <td className="px-4 py-3 font-medium tabular-nums text-foreground">
                     {formatMoneyMinor(p.effectivePriceMinor)}
                   </td>
                   <td className="px-4 py-3 tabular-nums">
-                    <span className={p.totalStock <= 5 ? "font-semibold text-destructive" : ""}>
+                    <span
+                      className={
+                        p.totalStock <= 5
+                          ? "font-semibold text-[var(--admin-danger)]"
+                          : "font-medium text-foreground"
+                      }
+                    >
                       {p.totalStock} units
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full border border-border px-2.5 py-0.5 text-[11px] capitalize">
-                      {p.status}
-                    </span>
+                    <AdminStatusPill label={p.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
                     {canWrite && (
@@ -424,7 +451,7 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                         <button
                           type="button"
                           onClick={() => openEditor(p)}
-                          className="inline-flex h-8 items-center gap-1 rounded-full border border-border px-3 text-xs font-medium hover:bg-muted"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                         >
                           <Pencil className="size-3" />
                           Edit
@@ -433,7 +460,7 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                           type="button"
                           aria-label={`Delete ${p.name}`}
                           onClick={() => handleDelete(p)}
-                          className="inline-flex size-8 items-center justify-center rounded-full border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+                          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-[var(--admin-danger)]/40 hover:text-[var(--admin-danger)]"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -448,21 +475,26 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
       )}
 
       {/* Slide-over Product & Variant Editor */}
-      {editing && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-foreground/25 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-background shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border px-6 py-4">
-              <h2 className="text-lg font-medium">
-                {editing === "new" ? "Add New Product" : `Edit: ${editing.name}`}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+      {editing &&
+        createPortal(
+          <div
+            data-admin-surface=""
+            data-admin-theme={theme}
+            className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+          >
+            <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-card text-foreground shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border px-6 py-4">
+                <h2 className="text-base font-semibold tracking-tight">
+                  {editing === "new" ? "Add New Product" : `Edit: ${editing.name}`}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
 
             <form onSubmit={handleSave} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {error && (
@@ -784,26 +816,27 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                 </div>
               </div>
 
-              <div className="sticky bottom-0 flex justify-end gap-3 border-t border-border bg-background py-4">
+              <div className="sticky bottom-0 flex justify-end gap-2.5 border-t border-border bg-card py-4">
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
-                  className="rounded-full border border-border px-5 py-2 text-xs font-medium hover:bg-muted"
+                  className={adminBtnSecondary}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-full bg-foreground px-6 py-2 text-xs font-medium text-background disabled:opacity-50"
+                  className={adminBtnPrimary}
                 >
                   {saving ? "Saving…" : "Save product"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -3,6 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTextareaClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 
 interface CmsPageRow {
   id: string;
@@ -118,33 +132,24 @@ export function AdminCmsPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Storefront CMS Pages</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Publish and update About, FAQ, Contact, Shipping & Returns, and Legal pages without
-            code edits.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => openEditor("new")}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-xs font-medium text-background"
-        >
-          <Plus className="size-3.5" /> New page
-        </button>
-      </div>
+      <AdminPageHeader
+        title="Storefront CMS Pages"
+        description="Publish and edit About, FAQ, Contact, Shipping & Returns, and Legal pages without code deployments."
+        actions={
+          <button type="button" onClick={() => openEditor("new")} className={adminBtnPrimary}>
+            <Plus className="size-3.5" /> New page
+          </button>
+        }
+      />
 
-      {notice && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">{notice}</p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
 
       {loading ? (
-        <p className="py-10 text-sm text-muted-foreground">Loading pages…</p>
+        <AdminSkeletonTable rows={6} />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className={adminTableWrapClass}>
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/35 uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-3">Title</th>
                 <th className="px-4 py-3">URL</th>
@@ -153,33 +158,39 @@ export function AdminCmsPanel() {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {pages.map((pg) => (
-                <tr key={pg.id}>
+                <tr key={pg.id} className="hover:bg-muted/35">
                   <td className="px-4 py-3 font-medium text-foreground">{pg.title}</td>
-                  <td className="px-4 py-3 font-mono text-muted-foreground">/pages/{pg.slug}</td>
-                  <td className="px-4 py-3 capitalize">{pg.status}</td>
-                  <td className="px-4 py-3">{pg.showInFooter ? "Visible" : "Hidden"}</td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
+                    /pages/{pg.slug}
+                  </td>
+                  <td className="px-4 py-3">
+                    <AdminStatusPill label={pg.status} />
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {pg.showInFooter ? "Visible" : "Hidden"}
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1.5">
                       <Link
                         href={`/pages/${pg.slug}`}
                         target="_blank"
-                        className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2.5 hover:bg-muted"
+                        className={`${adminBtnSecondary} h-7 px-2.5`}
                       >
                         View <ArrowUpRight className="size-3" />
                       </Link>
                       <button
                         type="button"
                         onClick={() => openEditor(pg)}
-                        className="h-7 rounded-full border border-border px-3 font-medium hover:bg-muted"
+                        className={`${adminBtnSecondary} h-7 px-2.5`}
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleDelete(pg.id)}
-                        className="inline-flex size-7 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-destructive"
+                        className="inline-flex size-7 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:text-[var(--admin-danger)]"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -193,9 +204,9 @@ export function AdminCmsPanel() {
       )}
 
       {editing && (
-        <form onSubmit={handleSave} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-6">
+        <form onSubmit={handleSave} className={`${adminSurfaceClass} space-y-4 p-6`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-medium">
+            <h2 className="text-sm font-semibold">
               {editing === "new" ? "Create CMS Page" : `Edit: ${editing.title}`}
             </h2>
             <button
@@ -213,7 +224,7 @@ export function AdminCmsPanel() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                className={adminInputClass}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -222,7 +233,7 @@ export function AdminCmsPanel() {
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 placeholder="about"
-                className="h-9 rounded-lg border border-border bg-background px-3 font-mono text-xs text-foreground"
+                className={`${adminInputClass} font-mono`}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -230,7 +241,7 @@ export function AdminCmsPanel() {
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as "draft" | "published")}
-                className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                className={adminSelectClass}
               >
                 <option value="published">Published</option>
                 <option value="draft">Draft</option>
@@ -244,7 +255,7 @@ export function AdminCmsPanel() {
               rows={8}
               value={contentMarkdown}
               onChange={(e) => setContentMarkdown(e.target.value)}
-              className="rounded-xl border border-border bg-background p-3 font-mono text-xs text-foreground"
+              className={`${adminTextareaClass} font-mono`}
             />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -252,13 +263,13 @@ export function AdminCmsPanel() {
               value={seoTitle}
               onChange={(e) => setSeoTitle(e.target.value)}
               placeholder="SEO Title (optional)"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              className={adminInputClass}
             />
             <input
               value={seoDescription}
               onChange={(e) => setSeoDescription(e.target.value)}
               placeholder="SEO Meta Description (optional)"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              className={adminInputClass}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -271,10 +282,7 @@ export function AdminCmsPanel() {
               />
               Show link in storefront footer
             </label>
-            <button
-              type="submit"
-              className="rounded-full bg-foreground px-5 py-2 text-xs font-medium text-background"
-            >
+            <button type="submit" className={adminBtnPrimary}>
               Save page
             </button>
           </div>

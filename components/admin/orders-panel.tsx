@@ -1,7 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { Printer, Truck, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Printer, ShoppingBag, Truck, X } from "lucide-react";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnDanger,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSelectClass,
+  adminTableWrapClass,
+  adminTheadClass,
+  useAdminTheme,
+} from "@/components/admin/admin-ui";
 import {
   FULFILLMENT_STATUSES,
   ORDER_STATUSES,
@@ -82,6 +98,7 @@ export function AdminOrdersPanel({
   canWrite: boolean;
   canRefund: boolean;
 }) {
+  const { theme } = useAdminTheme();
   const [orders, setOrders] = React.useState<OrderListItem[]>([]);
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [query, setQuery] = React.useState("");
@@ -204,47 +221,46 @@ export function AdminOrdersPanel({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Orders & Fulfillment</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Verify manual bKash/Nagad references, dispatch couriers, print invoices, or cancel with
-            automatic stock restore.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search order #, phone, TrxID…"
-            className="h-9 rounded-full border border-border bg-background px-4 text-xs focus:border-foreground focus:outline-none"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-full border border-border bg-background px-3 text-xs"
-          >
-            <option value="all">All statuses</option>
-            {ORDER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s.replace(/_/g, " ")}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Orders & Fulfillment"
+        description="Verify manual bKash/Nagad references, dispatch Bangladesh couriers, print invoices, or cancel with automatic stock restore."
+        actions={
+          <>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search order #, phone, TrxID…"
+              className={`${adminInputClass} w-52`}
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={adminSelectClass}
+            >
+              <option value="all">All statuses</option>
+              {ORDER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s.replace(/_/g, " ")}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+      />
 
       {loading ? (
-        <p className="py-10 text-sm text-muted-foreground">Loading orders…</p>
+        <AdminSkeletonTable rows={5} />
       ) : orders.length === 0 ? (
-        <div className="rounded-2xl border border-border p-12 text-center text-sm text-muted-foreground">
-          No orders found matching your current filter.
-        </div>
+        <AdminEmptyState
+          icon={<ShoppingBag className="size-5" />}
+          title="No orders match this view"
+          description="Place an order at /checkout or switch the status filter above to inspect past transactions."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className={adminTableWrapClass}>
+          <table className="w-full text-left text-xs">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-3">Order</th>
                 <th className="px-4 py-3">Customer</th>
@@ -254,39 +270,39 @@ export function AdminOrdersPanel({
                 <th className="px-4 py-3 text-right">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {orders.map((o) => (
                 <tr
                   key={o.id}
                   onClick={() => void openOrder(o.id)}
-                  className="cursor-pointer hover:bg-muted/25"
+                  className="cursor-pointer transition-colors hover:bg-muted/35"
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">{o.orderNumber}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="font-mono font-semibold text-foreground">{o.orderNumber}</p>
+                    <p className="text-[11px] tabular-nums text-muted-foreground">
                       {new Date(o.createdAt).toLocaleString()} · {o.itemCount} item(s)
                     </p>
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">{o.customerName}</p>
-                    <p className="text-xs text-muted-foreground">{o.customerPhone}</p>
+                    <p className="text-[11px] tabular-nums text-muted-foreground">
+                      {o.customerPhone}
+                    </p>
                   </td>
-                  <td className="px-4 py-3 text-xs">
-                    <p className="font-medium">{o.paymentMethodName}</p>
-                    <p className="capitalize text-muted-foreground">
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{o.paymentMethodName}</p>
+                    <p className="capitalize text-[11px] text-muted-foreground">
                       {o.paymentStatus.replace(/_/g, " ")}
                       {o.paymentReference ? ` · ${o.paymentReference}` : ""}
                     </p>
                   </td>
-                  <td className="px-4 py-3 text-xs capitalize text-muted-foreground">
-                    {o.fulfillmentStatus.replace(/_/g, " ")}
+                  <td className="px-4 py-3">
+                    <AdminStatusPill label={o.fulfillmentStatus} />
                   </td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full border border-border px-2.5 py-0.5 text-[11px] capitalize">
-                      {o.status.replace(/_/g, " ")}
-                    </span>
+                    <AdminStatusPill label={o.status} />
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-foreground">
                     {formatMoneyMinor(o.totalMinor)}
                   </td>
                 </tr>
@@ -297,41 +313,42 @@ export function AdminOrdersPanel({
       )}
 
       {/* Slide-over Order Workbench + Printable Invoice */}
-      {selected && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-foreground/25 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-background shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border px-6 py-4">
-              <div>
-                <h2 className="text-lg font-medium">{selected.orderNumber}</h2>
-                <p className="text-xs text-muted-foreground">
-                  {selected.customerName} · {selected.customerPhone} · {selected.customerEmail}
-                </p>
+      {selected &&
+        createPortal(
+          <div
+            data-admin-surface=""
+            data-admin-theme={theme}
+            className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+          >
+            <div className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-card text-foreground shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border px-6 py-4">
+                <div>
+                  <h2 className="font-mono text-base font-semibold">{selected.orderNumber}</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {selected.customerName} · {selected.customerPhone} · {selected.customerEmail}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className={`${adminBtnSecondary} h-8 px-3 print:hidden`}
+                  >
+                    <Printer className="size-3.5" />
+                    Invoice / Slip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground print:hidden"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium hover:bg-muted print:hidden"
-                >
-                  <Printer className="size-3.5" />
-                  Invoice / Slip
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  className="inline-flex size-8 items-center justify-center rounded-full hover:bg-muted print:hidden"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-              {notice && (
-                <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-2 text-xs">
-                  {notice}
-                </p>
-              )}
+              <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+                {notice && <AdminNotice>{notice}</AdminNotice>}
 
               {/* Address & Payment Ref */}
               <div className="grid gap-4 rounded-xl border border-border p-4 text-xs sm:grid-cols-2">
@@ -502,7 +519,7 @@ export function AdminOrdersPanel({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-full bg-foreground px-5 py-2 text-xs font-medium text-background disabled:opacity-50"
+                    className={adminBtnPrimary}
                   >
                     {saving ? "Saving…" : "Save order changes"}
                   </button>
@@ -566,7 +583,7 @@ export function AdminOrdersPanel({
                           setSaving(false);
                         }
                       }}
-                      className="h-9 rounded-full bg-foreground px-4 font-medium text-background disabled:opacity-50"
+                      className={adminBtnPrimary}
                     >
                       Dispatch parcel
                     </button>
@@ -640,7 +657,7 @@ export function AdminOrdersPanel({
                           setSaving(false);
                         }
                       }}
-                      className="h-8 rounded-full border border-destructive/40 px-4 font-medium text-destructive hover:bg-destructive/10 disabled:opacity-45"
+                      className={adminBtnDanger}
                     >
                       Record refund
                     </button>
@@ -702,8 +719,9 @@ export function AdminOrdersPanel({
               </div>
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -1,6 +1,22 @@
 "use client";
 
 import * as React from "react";
+import { RotateCcw } from "lucide-react";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTextareaClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 import { RETURN_STATUSES, type ReturnStatus } from "@/db/schema";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
@@ -89,42 +105,39 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Returns & Exchanges</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Review customer return/size-exchange requests, restore returned stock, and record
-            partial or full refunds.
-          </p>
-        </div>
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-9 rounded-full border border-border bg-background px-3 text-xs"
-        >
-          <option value="all">All requests</option>
-          {RETURN_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
+      <AdminPageHeader
+        title="Returns & Exchanges"
+        description="Review customer return or size-exchange requests, restore inventory, and record partial or full refunds."
+        actions={
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className={adminSelectClass}
+          >
+            <option value="all">All requests</option>
+            {RETURN_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
-      {notice && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">{notice}</p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
 
       {loading ? (
-        <p className="py-10 text-sm text-muted-foreground">Loading return requests…</p>
+        <AdminSkeletonTable rows={4} />
       ) : returns.length === 0 ? (
-        <div className="rounded-2xl border border-border p-12 text-center text-sm text-muted-foreground">
-          No return or exchange requests yet.
-        </div>
+        <AdminEmptyState
+          icon={<RotateCcw className="size-5" />}
+          title="No return or exchange requests"
+          description="Requests submitted by customers from their account portal will appear here for approval and restock."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className={adminTableWrapClass}>
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/35 uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-3">Order</th>
                 <th className="px-4 py-3">Customer</th>
@@ -134,10 +147,10 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {returns.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-4 py-3 font-medium">{r.orderNumber}</td>
+                <tr key={r.id} className="hover:bg-muted/35">
+                  <td className="px-4 py-3 font-mono font-medium">{r.orderNumber}</td>
                   <td className="px-4 py-3 text-muted-foreground">{r.customerName}</td>
                   <td className="px-4 py-3">
                     <span className="font-medium capitalize">{r.type}:</span> {r.reason}
@@ -145,7 +158,9 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                   <td className="px-4 py-3 tabular-nums">
                     {formatMoneyMinor(r.refundAmountMinor)}
                   </td>
-                  <td className="px-4 py-3 capitalize">{r.status}</td>
+                  <td className="px-4 py-3">
+                    <AdminStatusPill label={r.status} />
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
@@ -155,7 +170,7 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                         setResolutionNote(r.resolutionNote ?? "");
                         setRefundBdt("");
                       }}
-                      className="rounded-full border border-border px-3 py-1 text-[11px] font-medium hover:bg-muted"
+                      className={`${adminBtnSecondary} h-7 px-3`}
                     >
                       Manage
                     </button>
@@ -168,9 +183,9 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
       )}
 
       {selected && (
-        <form onSubmit={handleSave} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-6">
+        <form onSubmit={handleSave} className={`${adminSurfaceClass} space-y-4 p-6`}>
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-medium">
+            <h2 className="text-sm font-semibold">
               Resolve {selected.type} — {selected.orderNumber}
             </h2>
             <button
@@ -192,7 +207,7 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ReturnStatus)}
-                className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                className={adminSelectClass}
               >
                 {RETURN_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -211,7 +226,7 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                   value={refundBdt}
                   onChange={(e) => setRefundBdt(e.target.value)}
                   placeholder="0"
-                  className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+                  className={`${adminInputClass} tabular-nums`}
                 />
               </label>
             )}
@@ -230,12 +245,12 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
             value={resolutionNote}
             onChange={(e) => setResolutionNote(e.target.value)}
             placeholder="Resolution note sent to customer…"
-            className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+            className={adminTextareaClass}
           />
           <button
             type="submit"
             disabled={saving}
-            className="rounded-full bg-foreground px-5 py-2 text-xs font-medium text-background disabled:opacity-50"
+            className={adminBtnPrimary}
           >
             {saving ? "Saving…" : "Update return request"}
           </button>

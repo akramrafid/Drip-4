@@ -2,6 +2,15 @@
 
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminInputClass,
+  adminTableWrapClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 
 interface VariantRow {
   variantId: string;
@@ -109,34 +118,28 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
     : variants;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Inventory & Stock Ledger</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Every adjustment runs inside a transaction and writes an auditable ledger entry.
-          </p>
-        </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border px-4 py-1.5 text-xs font-medium">
-          <input
-            type="checkbox"
-            checked={lowOnly}
-            onChange={(e) => setLowOnly(e.target.checked)}
-            className="accent-foreground"
-          />
-          Low stock alerts only
-        </label>
-      </div>
+    <div className="space-y-7">
+      <AdminPageHeader
+        title="Inventory & Stock Ledger"
+        description="Every stock delta executes inside an atomic SQLite transaction and appends an immutable movement record."
+        actions={
+          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={lowOnly}
+              onChange={(e) => setLowOnly(e.target.checked)}
+              className="accent-foreground"
+            />
+            Low stock alerts only
+          </label>
+        }
+      />
 
-      {feedback && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">
-          {feedback}
-        </p>
-      )}
+      {feedback && <AdminNotice>{feedback}</AdminNotice>}
 
-      <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+      <div className={adminTableWrapClass}>
+        <table className="w-full text-left text-xs">
+          <thead className={adminTheadClass}>
             <tr>
               <th className="px-4 py-3">Variant</th>
               <th className="px-4 py-3">SKU</th>
@@ -144,25 +147,30 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
               {canWrite && <th className="px-4 py-3">Adjust Stock</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/70">
+          <tbody className="divide-y divide-border/75">
             {visibleVariants.map((v) => {
               const isLow = v.stockQuantity <= v.lowStockThreshold;
               return (
-                <tr key={v.variantId}>
+                <tr key={v.variantId} className="transition-colors hover:bg-muted/35">
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">{v.productName}</p>
-                    <p className="text-xs text-muted-foreground">Size {v.size}</p>
+                    <p className="text-[11px] text-muted-foreground">Size {v.size}</p>
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{v.sku}</td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">
+                    {v.sku}
+                  </td>
                   <td className="px-4 py-3 tabular-nums">
-                    <span
-                      className={`inline-flex items-center gap-1.5 font-semibold ${
-                        isLow ? "text-destructive" : "text-foreground"
-                      }`}
-                    >
-                      {isLow && <AlertTriangle className="size-3.5" />}
-                      {v.stockQuantity}
-                    </span>
+                    <div className="inline-flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          isLow ? "text-[var(--admin-danger)]" : "text-foreground"
+                        }`}
+                      >
+                        {isLow && <AlertTriangle className="size-3.5" />}
+                        {v.stockQuantity}
+                      </span>
+                      {isLow && <AdminStatusPill label="Low stock" tone="danger" />}
+                    </div>
                   </td>
                   {canWrite && (
                     <td className="px-4 py-3">
@@ -174,7 +182,7 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
                             setDeltas((prev) => ({ ...prev, [v.variantId]: e.target.value }))
                           }
                           placeholder="+10 or -2"
-                          className="h-8 w-24 rounded-lg border border-border bg-background px-2.5 text-xs tabular-nums"
+                          className={`${adminInputClass} h-8 w-24 tabular-nums`}
                         />
                         <input
                           value={notes[v.variantId] ?? ""}
@@ -182,13 +190,13 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
                             setNotes((prev) => ({ ...prev, [v.variantId]: e.target.value }))
                           }
                           placeholder="Reason (restock, damaged…)"
-                          className="h-8 w-44 rounded-lg border border-border bg-background px-2.5 text-xs"
+                          className={`${adminInputClass} h-8 w-44`}
                         />
                         <button
                           type="button"
                           disabled={busyId === v.variantId}
                           onClick={() => void handleAdjust(v.variantId)}
-                          className="h-8 rounded-full bg-foreground px-3.5 text-xs font-medium text-background disabled:opacity-50"
+                          className={`${adminBtnPrimary} h-8 px-3`}
                         >
                           Apply
                         </button>
@@ -205,12 +213,12 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
       {/* Active Checkout Reservations */}
       {reservations.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-base font-medium tracking-tight">
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             Active Checkout Stock Holds ({reservations.length})
           </h2>
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <div className={adminTableWrapClass}>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/35 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+              <thead className={adminTheadClass}>
                 <tr>
                   <th className="px-4 py-2.5">SKU</th>
                   <th className="px-4 py-2.5">Product</th>
@@ -218,7 +226,7 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
                   <th className="px-4 py-2.5">Expires At</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody className="divide-y divide-border/75">
                 {reservations.map((r) => (
                   <tr key={r.id}>
                     <td className="px-4 py-2.5 font-mono">{r.sku}</td>
@@ -239,10 +247,12 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
 
       {/* Traceable Stock Movement Ledger */}
       <div className="space-y-3">
-        <h2 className="text-base font-medium tracking-tight">Recent Stock Movements</h2>
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
+          Recent Stock Movements
+        </h2>
+        <div className={adminTableWrapClass}>
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/35 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-2.5">Time</th>
                 <th className="px-4 py-2.5">SKU</th>
@@ -251,23 +261,23 @@ export function AdminInventoryPanel({ canWrite }: { canWrite: boolean }) {
                 <th className="px-4 py-2.5">Reason / Note</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {movements.slice(0, 30).map((m) => (
-                <tr key={m.id}>
+                <tr key={m.id} className="hover:bg-muted/35">
                   <td className="px-4 py-2.5 tabular-nums text-muted-foreground">
                     {new Date(m.createdAt).toLocaleString()}
                   </td>
-                  <td className="px-4 py-2.5 font-medium">
+                  <td className="px-4 py-2.5 font-mono text-[11px] font-medium">
                     {m.sku} ({m.size})
                   </td>
                   <td
                     className={`px-4 py-2.5 font-semibold tabular-nums ${
-                      m.delta > 0 ? "text-foreground" : "text-destructive"
+                      m.delta > 0 ? "text-[var(--admin-positive)]" : "text-[var(--admin-danger)]"
                     }`}
                   >
                     {m.delta > 0 ? `+${m.delta}` : m.delta}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums">{m.balanceAfter}</td>
+                  <td className="px-4 py-2.5 font-medium tabular-nums">{m.balanceAfter}</td>
                   <td className="px-4 py-2.5 text-muted-foreground">
                     <span className="capitalize">{m.reason.replace(/_/g, " ")}</span>
                     {m.note ? ` · ${m.note}` : ""}

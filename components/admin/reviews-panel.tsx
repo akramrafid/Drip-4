@@ -1,6 +1,18 @@
 "use client";
 
 import * as React from "react";
+import { MessageSquare, Star } from "lucide-react";
+import {
+  AdminEmptyState,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnDanger,
+  adminBtnPrimary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+} from "@/components/admin/admin-ui";
 
 interface AdminReviewRow {
   id: string;
@@ -58,73 +70,87 @@ export function AdminReviewsPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Reviews & Moderation</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Approve genuine product feedback, reply publicly, or reject spam.
-          </p>
-        </div>
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-9 rounded-full border border-border bg-background px-3 text-xs"
-        >
-          <option value="all">All reviews</option>
-          <option value="pending">Pending moderation</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-        </select>
-      </div>
+      <AdminPageHeader
+        title="Reviews & Moderation"
+        description="Approve verified customer feedback, publish studio replies, or reject spam."
+        actions={
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className={adminSelectClass}
+          >
+            <option value="all">All reviews</option>
+            <option value="pending">Pending moderation</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        }
+      />
 
       {loading ? (
-        <p className="py-10 text-sm text-muted-foreground">Loading reviews…</p>
+        <AdminSkeletonTable rows={4} />
       ) : reviews.length === 0 ? (
-        <div className="rounded-2xl border border-border p-12 text-center text-sm text-muted-foreground">
-          No customer reviews in this filter yet.
-        </div>
+        <AdminEmptyState
+          icon={<MessageSquare className="size-5" />}
+          title="No customer reviews in this filter"
+          description="Product reviews submitted from garment detail pages appear here for approval before going live."
+        />
       ) : (
         <div className="space-y-3">
           {reviews.map((rev) => (
-            <div key={rev.id} className="space-y-3 rounded-2xl border border-border p-5 text-xs">
+            <div key={rev.id} className={`${adminSurfaceClass} space-y-3 p-5 text-xs`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {rev.productName} · {"★".repeat(rev.rating)}
-                    {"☆".repeat(5 - rev.rating)}
-                  </p>
-                  <p className="mt-0.5 text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-foreground">{rev.productName}</p>
+                    <span
+                      aria-label={`${rev.rating} out of 5 stars`}
+                      className="inline-flex items-center gap-0.5 text-foreground"
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star
+                          key={n}
+                          className={`size-3.5 ${
+                            n <= rev.rating ? "fill-foreground text-foreground" : "text-border"
+                          }`}
+                        />
+                      ))}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-muted-foreground">
                     By {rev.authorName} ({rev.authorEmail})
                     {rev.verifiedPurchase ? " · Verified Buyer" : ""} ·{" "}
                     {new Date(rev.createdAt).toLocaleDateString()}
                   </p>
                 </div>
-                <span className="rounded-full border border-border px-2.5 py-0.5 capitalize">
-                  {rev.status}
-                </span>
+                <AdminStatusPill label={rev.status} />
               </div>
 
-              {rev.title && <p className="font-medium text-foreground">{rev.title}</p>}
+              {rev.title && <p className="font-semibold text-foreground">{rev.title}</p>}
               <p className="leading-relaxed text-muted-foreground">{rev.body}</p>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
                 <input
                   value={replies[rev.id] ?? rev.adminReply ?? ""}
                   onChange={(e) => setReplies((prev) => ({ ...prev, [rev.id]: e.target.value }))}
                   placeholder="Optional public DRIP 4 studio reply…"
-                  className="h-8 flex-1 rounded-full border border-border bg-background px-3 text-xs"
+                  className={`${adminInputClass} h-8 flex-1`}
                 />
                 <button
                   type="button"
-                  onClick={() => void moderate(rev.id, "approved", replies[rev.id] ?? rev.adminReply ?? undefined)}
-                  className="h-8 rounded-full bg-foreground px-3.5 font-medium text-background"
+                  onClick={() =>
+                    void moderate(rev.id, "approved", replies[rev.id] ?? rev.adminReply ?? undefined)
+                  }
+                  className={`${adminBtnPrimary} h-8 px-3.5`}
                 >
                   Approve
                 </button>
                 <button
                   type="button"
-                  onClick={() => void moderate(rev.id, "rejected", replies[rev.id] ?? rev.adminReply ?? undefined)}
-                  className="h-8 rounded-full border border-border px-3.5 font-medium text-muted-foreground hover:text-destructive"
+                  onClick={() =>
+                    void moderate(rev.id, "rejected", replies[rev.id] ?? rev.adminReply ?? undefined)
+                  }
+                  className={adminBtnDanger}
                 >
                   Reject
                 </button>

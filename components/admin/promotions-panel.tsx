@@ -2,6 +2,18 @@
 
 import * as React from "react";
 import { Gift, Plus, Tag, Trash2 } from "lucide-react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
 interface CouponRow {
@@ -173,27 +185,21 @@ export function AdminPromotionsPanel() {
     await load();
   };
 
-  if (loading) return <p className="py-10 text-sm text-muted-foreground">Loading promotions…</p>;
+  if (loading) return <AdminSkeletonTable rows={5} />;
 
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">Coupons, Promotions & Gift Cards</h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Deterministic stacking order: 1) Coupon → 2) Loyalty Points → 3) Gift Card tender.
-        </p>
-      </div>
+    <div className="space-y-8">
+      <AdminPageHeader
+        title="Coupons, Promotions & Gift Cards"
+        description="Deterministic stacking order: 1) Coupon → 2) Loyalty Points → 3) Gift Card tender."
+      />
 
-      {notice && <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">{notice}</p>}
-      {error && (
-        <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
-          {error}
-        </p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
+      {error && <AdminNotice tone="danger">{error}</AdminNotice>}
 
       {/* Create Coupon */}
-      <form onSubmit={handleCreateCoupon} className="space-y-4 rounded-2xl border border-border p-6">
-        <h2 className="inline-flex items-center gap-2 text-base font-medium">
+      <form onSubmit={handleCreateCoupon} className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
           <Tag className="size-4" /> Create Coupon Code
         </h2>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -204,7 +210,7 @@ export function AdminPromotionsPanel() {
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="DRIP10"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs uppercase text-foreground"
+              className={`${adminInputClass} uppercase`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -212,7 +218,7 @@ export function AdminPromotionsPanel() {
             <select
               value={type}
               onChange={(e) => setType(e.target.value as "percentage" | "fixed_cart" | "free_shipping")}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+              className={adminSelectClass}
             >
               <option value="percentage">Percentage (%)</option>
               <option value="fixed_cart">Fixed Cart (BDT ৳)</option>
@@ -228,7 +234,7 @@ export function AdminPromotionsPanel() {
               step="0.5"
               value={valueInput}
               onChange={(e) => setValueInput(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -238,7 +244,7 @@ export function AdminPromotionsPanel() {
               min="0"
               value={minOrderBdt}
               onChange={(e) => setMinOrderBdt(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -249,7 +255,7 @@ export function AdminPromotionsPanel() {
               value={maxDiscountBdt}
               onChange={(e) => setMaxDiscountBdt(e.target.value)}
               placeholder="Optional"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -260,7 +266,7 @@ export function AdminPromotionsPanel() {
               value={usageLimit}
               onChange={(e) => setUsageLimit(e.target.value)}
               placeholder="Unlimited"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -271,7 +277,7 @@ export function AdminPromotionsPanel() {
               value={perCustomerLimit}
               onChange={(e) => setPerCustomerLimit(e.target.value)}
               placeholder="Unlimited"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -280,7 +286,7 @@ export function AdminPromotionsPanel() {
               type="date"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+              className={adminInputClass}
             />
           </label>
         </div>
@@ -295,19 +301,16 @@ export function AdminPromotionsPanel() {
             />
             First-time buyers only
           </label>
-          <button
-            type="submit"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-xs font-medium text-background"
-          >
+          <button type="submit" className={adminBtnPrimary}>
             <Plus className="size-3.5" /> Create coupon
           </button>
         </div>
       </form>
 
       {/* Coupons List */}
-      <div className="overflow-x-auto rounded-2xl border border-border">
+      <div className={adminTableWrapClass}>
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-muted/35 uppercase tracking-[0.12em] text-muted-foreground">
+          <thead className={adminTheadClass}>
             <tr>
               <th className="px-4 py-3">Code</th>
               <th className="px-4 py-3">Offer</th>
@@ -317,7 +320,7 @@ export function AdminPromotionsPanel() {
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/70">
+          <tbody className="divide-y divide-border/75">
             {coupons.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
@@ -326,7 +329,7 @@ export function AdminPromotionsPanel() {
               </tr>
             ) : (
               coupons.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} className="hover:bg-muted/35">
                   <td className="px-4 py-3 font-mono font-semibold text-foreground">{c.code}</td>
                   <td className="px-4 py-3">
                     {c.type === "percentage"
@@ -346,23 +349,18 @@ export function AdminPromotionsPanel() {
                     {c.usageLimit ? ` / ${c.usageLimit}` : ""}
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleCoupon(c)}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
-                        c.isActive
-                          ? "border-foreground text-foreground"
-                          : "border-border text-muted-foreground"
-                      }`}
-                    >
-                      {c.isActive ? "Active" : "Paused"}
+                    <button type="button" onClick={() => void handleToggleCoupon(c)}>
+                      <AdminStatusPill
+                        label={c.isActive ? "Active" : "Paused"}
+                        tone={c.isActive ? "positive" : "neutral"}
+                      />
                     </button>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => void handleDeleteCoupon(c.id)}
-                      className="inline-flex size-7 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-destructive"
+                      className="inline-flex size-7 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-[var(--admin-danger)]"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -376,8 +374,8 @@ export function AdminPromotionsPanel() {
 
       {/* Gift Cards & Store Credit */}
       <section className="space-y-4">
-        <form onSubmit={handleIssueGiftCard} className="space-y-4 rounded-2xl border border-border p-6">
-          <h2 className="inline-flex items-center gap-2 text-base font-medium">
+        <form onSubmit={handleIssueGiftCard} className={`${adminSurfaceClass} space-y-4 p-6`}>
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
             <Gift className="size-4" /> Issue Gift Card / Store Credit
           </h2>
           <div className="grid gap-3 sm:grid-cols-4">
@@ -389,7 +387,7 @@ export function AdminPromotionsPanel() {
                 min="1"
                 value={gcAmountBdt}
                 onChange={(e) => setGcAmountBdt(e.target.value)}
-                className="h-9 rounded-lg border border-border bg-background px-3 text-xs tabular-nums text-foreground"
+                className={`${adminInputClass} tabular-nums`}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -398,7 +396,7 @@ export function AdminPromotionsPanel() {
                 value={gcRecipientName}
                 onChange={(e) => setGcRecipientName(e.target.value)}
                 placeholder="Optional"
-                className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                className={adminInputClass}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -408,23 +406,20 @@ export function AdminPromotionsPanel() {
                 value={gcRecipientEmail}
                 onChange={(e) => setGcRecipientEmail(e.target.value)}
                 placeholder="Optional"
-                className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                className={adminInputClass}
               />
             </label>
             <div className="flex items-end">
-              <button
-                type="submit"
-                className="h-9 w-full rounded-full bg-foreground px-4 text-xs font-medium text-background"
-              >
+              <button type="submit" className={`${adminBtnPrimary} w-full`}>
                 Issue Gift Card
               </button>
             </div>
           </div>
         </form>
 
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className={adminTableWrapClass}>
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/35 uppercase tracking-[0.12em] text-muted-foreground">
+            <thead className={adminTheadClass}>
               <tr>
                 <th className="px-4 py-3">Code</th>
                 <th className="px-4 py-3">Recipient</th>
@@ -433,7 +428,7 @@ export function AdminPromotionsPanel() {
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border/75">
               {giftCards.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
@@ -442,22 +437,23 @@ export function AdminPromotionsPanel() {
                 </tr>
               ) : (
                 giftCards.map((gc) => (
-                  <tr key={gc.id}>
+                  <tr key={gc.id} className="hover:bg-muted/35">
                     <td className="px-4 py-3 font-mono font-semibold text-foreground">{gc.code}</td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {gc.recipientName || gc.recipientEmail || "Bearer"}
                     </td>
-                    <td className="px-4 py-3 tabular-nums">{formatMoneyMinor(gc.initialBalanceMinor)}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      {formatMoneyMinor(gc.initialBalanceMinor)}
+                    </td>
                     <td className="px-4 py-3 font-semibold tabular-nums">
                       {formatMoneyMinor(gc.currentBalanceMinor)}
                     </td>
                     <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleGiftCard(gc)}
-                        className="rounded-full border border-border px-2.5 py-0.5 text-[11px]"
-                      >
-                        {gc.isActive ? "Active" : "Disabled"}
+                      <button type="button" onClick={() => void handleToggleGiftCard(gc)}>
+                        <AdminStatusPill
+                          label={gc.isActive ? "Active" : "Disabled"}
+                          tone={gc.isActive ? "positive" : "neutral"}
+                        />
                       </button>
                     </td>
                   </tr>

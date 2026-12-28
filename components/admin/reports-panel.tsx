@@ -2,6 +2,14 @@
 
 import * as React from "react";
 import { Download } from "lucide-react";
+import {
+  AdminPageHeader,
+  AdminSkeletonTable,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSurfaceClass,
+  triggerCsvDownload,
+} from "@/components/admin/admin-ui";
 import type { AnalyticsReport } from "@/lib/domain/reports-service";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
@@ -35,52 +43,59 @@ export function AdminReportsPanel() {
   const maxDailyNet = Math.max(1, ...(report?.dailySeries.map((d) => d.netMinor) ?? [1]));
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Analytics & Financial Reports</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Authoritative metrics aggregated directly from order snapshots, discounts, taxes,
-            shipping, and refund ledgers.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className="h-9 rounded-full border border-border bg-background px-3"
-          />
-          <span className="text-muted-foreground">to</span>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className="h-9 rounded-full border border-border bg-background px-3"
-          />
-          <a
-            href={`/api/admin/reports?export=orders&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 font-medium hover:bg-muted"
-          >
-            <Download className="size-3.5" />
-            Orders CSV
-          </a>
-          <a
-            href="/api/admin/reports?export=products"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 font-medium hover:bg-muted"
-          >
-            <Download className="size-3.5" />
-            Catalog CSV
-          </a>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Analytics & Financial Reports"
+        description="Authoritative metrics aggregated directly from order snapshots, discounts, taxes, shipping, and refund ledgers."
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className={adminInputClass}
+            />
+            <span className="text-muted-foreground">to</span>
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className={adminInputClass}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                triggerCsvDownload(
+                  `/api/admin/reports?export=orders&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+                  `drip4-orders-${from}-to-${to}.csv`,
+                )
+              }
+              className={adminBtnSecondary}
+            >
+              <Download className="size-3.5" />
+              Orders CSV
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                triggerCsvDownload("/api/admin/reports?export=products", "drip4-catalog-report.csv")
+              }
+              className={adminBtnSecondary}
+            >
+              <Download className="size-3.5" />
+              Catalog CSV
+            </button>
+          </div>
+        }
+      />
 
       {loading || !report ? (
-        <p className="py-10 text-sm text-muted-foreground">Calculating report…</p>
+        <AdminSkeletonTable rows={5} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section
+            className={`${adminSurfaceClass} grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x`}
+          >
             {[
               {
                 label: "Gross Merchandise Sales",
@@ -107,41 +122,41 @@ export function AdminReportsPanel() {
                 sub: `${report.summary.uniqueCustomers} buyers · ${report.summary.repeatCustomers} repeat`,
               },
             ].map((card) => (
-              <div key={card.label} className="rounded-2xl border border-border p-5">
-                <p className="text-xs text-muted-foreground">{card.label}</p>
-                <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">
+              <div key={card.label} className="p-5">
+                <p className="text-xs font-medium text-muted-foreground">{card.label}</p>
+                <p className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] tabular-nums text-foreground">
                   {card.value}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{card.sub}</p>
+                <p className="mt-1.5 text-[11px] text-muted-foreground">{card.sub}</p>
               </div>
             ))}
-          </div>
+          </section>
 
           {/* Shipping & Tax Totals */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border px-4 py-3 text-xs">
+          <div className={`${adminSurfaceClass} grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>
+            <div className="px-5 py-3.5 text-xs">
               <span className="text-muted-foreground">Shipping Collected: </span>
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-foreground">
                 {formatMoneyMinor(report.summary.shippingCollectedMinor)}
               </span>
             </div>
-            <div className="rounded-xl border border-border px-4 py-3 text-xs">
+            <div className="px-5 py-3.5 text-xs">
               <span className="text-muted-foreground">Tax / VAT Recorded: </span>
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-foreground">
                 {formatMoneyMinor(report.summary.taxCollectedMinor)}
               </span>
             </div>
-            <div className="rounded-xl border border-border px-4 py-3 text-xs">
+            <div className="px-5 py-3.5 text-xs">
               <span className="text-muted-foreground">Gift Card Tender Redeemed: </span>
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-foreground">
                 {formatMoneyMinor(report.summary.giftCardsMinor)}
               </span>
             </div>
           </div>
 
           {/* Daily Net Revenue Bars */}
-          <section className="rounded-2xl border border-border p-6">
-            <h2 className="text-sm font-medium">Daily Net Revenue</h2>
+          <section className={`${adminSurfaceClass} p-6`}>
+            <h2 className="text-sm font-semibold">Daily Net Revenue</h2>
             {report.dailySeries.length === 0 ? (
               <p className="py-8 text-center text-xs text-muted-foreground">
                 No non-cancelled orders in this date range.
@@ -177,12 +192,12 @@ export function AdminReportsPanel() {
 
           {/* Breakdowns */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-border p-5">
-              <h2 className="text-sm font-medium">Top Products</h2>
+            <section className={`${adminSurfaceClass} p-5`}>
+              <h2 className="text-sm font-semibold">Top Products</h2>
               {report.topProducts.length === 0 ? (
                 <p className="py-6 text-xs text-muted-foreground">No sales yet.</p>
               ) : (
-                <ul className="mt-3 divide-y divide-border/70 text-xs">
+                <ul className="mt-3 divide-y divide-border/75 text-xs">
                   {report.topProducts.map((p) => (
                     <li key={p.name} className="flex items-center justify-between py-2.5">
                       <span>
@@ -198,17 +213,17 @@ export function AdminReportsPanel() {
               )}
             </section>
 
-            <section className="rounded-2xl border border-border p-5">
-              <h2 className="text-sm font-medium">Category & Payment Performance</h2>
+            <section className={`${adminSurfaceClass} p-5`}>
+              <h2 className="text-sm font-semibold">Category & Payment Performance</h2>
               <div className="mt-3 space-y-4 text-xs">
                 <div>
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
                     By Category
                   </p>
                   {report.categoryBreakdown.length === 0 ? (
                     <p className="py-2 text-muted-foreground">No category sales yet.</p>
                   ) : (
-                    <ul className="mt-1 divide-y divide-border/70">
+                    <ul className="mt-1 divide-y divide-border/75">
                       {report.categoryBreakdown.map((c) => (
                         <li key={c.category} className="flex justify-between py-2">
                           <span>
@@ -224,13 +239,13 @@ export function AdminReportsPanel() {
                 </div>
 
                 <div>
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
                     By Payment Method
                   </p>
                   {report.paymentBreakdown.length === 0 ? (
                     <p className="py-2 text-muted-foreground">No orders yet.</p>
                   ) : (
-                    <ul className="mt-1 divide-y divide-border/70">
+                    <ul className="mt-1 divide-y divide-border/75">
                       {report.paymentBreakdown.map((pm) => (
                         <li key={pm.method} className="flex justify-between py-2">
                           <span>
@@ -247,10 +262,10 @@ export function AdminReportsPanel() {
 
                 {report.couponImpact.length > 0 && (
                   <div>
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
                       Coupon Impact
                     </p>
-                    <ul className="mt-1 divide-y divide-border/70">
+                    <ul className="mt-1 divide-y divide-border/75">
                       {report.couponImpact.map((cp) => (
                         <li key={cp.code} className="flex justify-between py-2">
                           <span className="font-mono">

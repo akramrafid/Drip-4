@@ -1,6 +1,18 @@
 "use client";
 
 import * as React from "react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 
 interface StaffRow {
   id: string;
@@ -109,30 +121,26 @@ export function AdminStaffAuditPanel({
   };
 
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">Staff, Roles & Audit Trail</h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Role-based server authorization protects every admin action and records an immutable log.
-        </p>
-      </div>
+    <div className="space-y-7">
+      <AdminPageHeader
+        title="Staff, Roles & Audit Trail"
+        description="Server-enforced role-based access control protects every admin operation and appends an immutable audit log."
+      />
 
-      {notice && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">{notice}</p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
 
       {canManageStaff && (
         <section className="space-y-4">
           <form
             onSubmit={handleCreateStaff}
-            className="grid gap-3 rounded-2xl border border-border p-5 sm:grid-cols-5"
+            className={`${adminSurfaceClass} grid gap-3 p-5 sm:grid-cols-5`}
           >
             <input
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Staff full name"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              className={adminInputClass}
             />
             <input
               required
@@ -140,7 +148,7 @@ export function AdminStaffAuditPanel({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="staff@drip4.store"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              className={adminInputClass}
             />
             <input
               required
@@ -148,29 +156,26 @@ export function AdminStaffAuditPanel({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password (8+ chars)"
-              className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
+              className={adminInputClass}
             />
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs"
+              className={adminSelectClass}
             >
               <option value="order_manager">Order Manager</option>
               <option value="inventory_staff">Inventory Staff</option>
               <option value="store_manager">Store Manager</option>
               <option value="admin">Admin</option>
             </select>
-            <button
-              type="submit"
-              className="h-9 rounded-full bg-foreground px-4 text-xs font-medium text-background"
-            >
+            <button type="submit" className={adminBtnPrimary}>
               Add staff
             </button>
           </form>
 
-          <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/35 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+          <div className={adminTableWrapClass}>
+            <table className="w-full text-left text-xs">
+              <thead className={adminTheadClass}>
                 <tr>
                   <th className="px-4 py-3">Staff Member</th>
                   <th className="px-4 py-3">Role</th>
@@ -178,23 +183,28 @@ export function AdminStaffAuditPanel({
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody className="divide-y divide-border/75">
                 {staff.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} className="hover:bg-muted/35">
                     <td className="px-4 py-3">
-                      <p className="font-medium">{s.fullName}</p>
-                      <p className="text-xs text-muted-foreground">{s.email}</p>
+                      <p className="font-medium text-foreground">{s.fullName}</p>
+                      <p className="text-[11px] text-muted-foreground">{s.email}</p>
                     </td>
-                    <td className="px-4 py-3 text-xs capitalize">{s.role.replace("_", " ")}</td>
-                    <td className="px-4 py-3 text-xs">
-                      {s.isActive ? "Active" : "Suspended"}
+                    <td className="px-4 py-3 capitalize text-muted-foreground">
+                      {s.role.replace("_", " ")}
+                    </td>
+                    <td className="px-4 py-3">
+                      <AdminStatusPill
+                        label={s.isActive ? "Active" : "Suspended"}
+                        tone={s.isActive ? "positive" : "danger"}
+                      />
                     </td>
                     <td className="px-4 py-3 text-right">
                       {s.role !== "owner" && (
                         <button
                           type="button"
                           onClick={() => void toggleStaffActive(s)}
-                          className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
+                          className={`${adminBtnSecondary} h-7 px-3`}
                         >
                           {s.isActive ? "Suspend" : "Activate"}
                         </button>
@@ -210,10 +220,10 @@ export function AdminStaffAuditPanel({
 
       {canReadAudit && (
         <section className="space-y-3">
-          <h2 className="text-base font-medium">Audit Logs</h2>
-          <div className="overflow-x-auto rounded-2xl border border-border">
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">Audit Logs</h2>
+          <div className={adminTableWrapClass}>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/35 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+              <thead className={adminTheadClass}>
                 <tr>
                   <th className="px-4 py-2.5">Timestamp</th>
                   <th className="px-4 py-2.5">Actor</th>
@@ -221,7 +231,7 @@ export function AdminStaffAuditPanel({
                   <th className="px-4 py-2.5">Summary</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody className="divide-y divide-border/75">
                 {logs.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
@@ -230,14 +240,16 @@ export function AdminStaffAuditPanel({
                   </tr>
                 ) : (
                   logs.map((log) => (
-                    <tr key={log.id}>
+                    <tr key={log.id} className="hover:bg-muted/35">
                       <td className="px-4 py-2.5 tabular-nums text-muted-foreground">
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
                       <td className="px-4 py-2.5">
                         {log.actorEmail ?? "system"} ({log.actorRole ?? "auto"})
                       </td>
-                      <td className="px-4 py-2.5 font-medium">{log.action}</td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] font-medium text-foreground">
+                        {log.action}
+                      </td>
                       <td className="px-4 py-2.5 text-muted-foreground">{log.summary}</td>
                     </tr>
                   ))

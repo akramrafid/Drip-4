@@ -144,6 +144,72 @@
   --ring: oklch(0.6 0 0);
 }
 
+/* DRIP 4 Admin Studio Surfaces — Daylight Gallery (default) & Dark Obsidian */
+[data-admin-surface] {
+  --admin-canvas: oklch(0.984 0.002 85);
+  --admin-rail: oklch(0.964 0.003 80);
+  --admin-surface: oklch(1 0 0);
+  --admin-surface-subtle: oklch(0.975 0.002 82);
+  --admin-thumb-mat: oklch(0.965 0.002 82);
+  --admin-border-strong: oklch(0.84 0.004 80);
+  --admin-positive: oklch(0.47 0.12 154);
+  --admin-positive-soft: oklch(0.95 0.025 154);
+  --admin-warning: oklch(0.54 0.14 70);
+  --admin-warning-soft: oklch(0.96 0.035 78);
+  --admin-danger: oklch(0.52 0.2 25);
+  --admin-danger-soft: oklch(0.96 0.025 25);
+  --background: var(--admin-canvas);
+  --foreground: oklch(0.145 0.004 75);
+  --color-foreground: var(--foreground);
+  --card: var(--admin-surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--admin-surface);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.952 0.003 80);
+  --muted-foreground: oklch(0.44 0.006 75);
+  --color-muted-foreground: var(--muted-foreground);
+  --border: oklch(0.905 0.003 80);
+  --input: oklch(0.89 0.003 80);
+  --ring: oklch(0.22 0.004 75);
+  color-scheme: light;
+}
+
+[data-admin-surface][data-admin-theme="obsidian"] {
+  --admin-canvas: oklch(0.13 0.003 260);
+  --admin-rail: oklch(0.108 0.003 260);
+  --admin-surface: oklch(0.165 0.004 260);
+  --admin-surface-subtle: oklch(0.195 0.004 260);
+  --admin-thumb-mat: oklch(0.255 0.004 260);
+  --admin-border-strong: oklch(1 0 0 / 18%);
+  --admin-positive: oklch(0.73 0.13 156);
+  --admin-positive-soft: oklch(0.24 0.045 156);
+  --admin-warning: oklch(0.78 0.13 78);
+  --admin-warning-soft: oklch(0.26 0.045 74);
+  --admin-danger: oklch(0.72 0.17 24);
+  --admin-danger-soft: oklch(0.25 0.055 24);
+  --background: var(--admin-canvas);
+  --foreground: oklch(0.96 0.002 85);
+  --color-foreground: var(--foreground);
+  --card: var(--admin-surface);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.18 0.004 260);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.96 0.002 85);
+  --primary-foreground: oklch(0.13 0.003 260);
+  --secondary: oklch(0.21 0.004 260);
+  --secondary-foreground: oklch(0.96 0.002 85);
+  --muted: oklch(0.215 0.004 260);
+  --muted-foreground: oklch(0.68 0.005 85);
+  --color-muted-foreground: var(--muted-foreground);
+  --accent: oklch(0.22 0.004 260);
+  --accent-foreground: oklch(0.96 0.002 85);
+  --destructive: oklch(0.7 0.17 24);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.74 0.005 85);
+  color-scheme: dark;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

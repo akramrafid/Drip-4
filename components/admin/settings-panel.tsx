@@ -1,6 +1,17 @@
 "use client";
 
 import * as React from "react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSelectClass,
+  adminSurfaceClass,
+} from "@/components/admin/admin-ui";
 
 interface ShippingZoneDraft {
   id?: string;
@@ -182,39 +193,28 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
   };
 
   if (loading) {
-    return <p className="py-10 text-sm text-muted-foreground">Loading store settings…</p>;
+    return <AdminSkeletonTable rows={6} />;
   }
 
   return (
-    <form onSubmit={handleSave} className="space-y-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Store, Shipping, Tax & Payments</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Operate storefront text, Bangladesh delivery rates, VAT, and payment instructions
-            without touching code.
-          </p>
-        </div>
-        {canWrite && (
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-full bg-foreground px-6 py-2.5 text-xs font-medium text-background disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save all settings"}
-          </button>
-        )}
-      </div>
+    <form onSubmit={handleSave} className="space-y-7">
+      <AdminPageHeader
+        title="Store, Shipping, Tax & Payments"
+        description="Operate storefront identity, Bangladesh delivery zones, VAT calculation, and checkout payment instructions without touching code."
+        actions={
+          canWrite && (
+            <button type="submit" disabled={saving} className={adminBtnPrimary}>
+              {saving ? "Saving…" : "Save all settings"}
+            </button>
+          )
+        }
+      />
 
-      {notice && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">
-          {notice}
-        </p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
 
       {/* Storefront & CMS Copy */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
-        <h2 className="text-base font-medium">Storefront Identity & Hero Copy</h2>
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <h2 className="text-sm font-semibold">Storefront Identity & Hero Copy</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             Store Name
@@ -222,7 +222,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={store.store_name ?? ""}
               onChange={(e) => setStore((s) => ({ ...s, store_name: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminInputClass} h-10 text-sm`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
@@ -231,7 +231,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={store.contact_email ?? ""}
               onChange={(e) => setStore((s) => ({ ...s, contact_email: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminInputClass} h-10 text-sm`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground sm:col-span-2">
@@ -240,7 +240,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={store.store_tagline ?? ""}
               onChange={(e) => setStore((s) => ({ ...s, store_tagline: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminInputClass} h-10 text-sm`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground sm:col-span-2">
@@ -249,7 +249,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={store.hero_caption ?? ""}
               onChange={(e) => setStore((s) => ({ ...s, hero_caption: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminInputClass} h-10 text-sm`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground sm:col-span-2">
@@ -259,7 +259,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               value={store.announcement_bar ?? ""}
               onChange={(e) => setStore((s) => ({ ...s, announcement_bar: e.target.value }))}
               placeholder="e.g. Free Dhaka delivery on orders over ৳3,000"
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminInputClass} h-10 text-sm`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
@@ -268,7 +268,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={store.theme_preset ?? "gallery"}
               onChange={(e) => setStore((s) => ({ ...s, theme_preset: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={`${adminSelectClass} h-10 text-sm`}
             >
               <option value="gallery">Gallery White (DRIP 4 Default)</option>
               <option value="warm">Warm Paper Editorial</option>
@@ -284,7 +284,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               max="60"
               value={store.return_window_days ?? "7"}
               onChange={(e) => setStore((s) => ({ ...s, return_window_days: e.target.value }))}
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm tabular-nums text-foreground"
+              className={`${adminInputClass} h-10 text-sm tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
@@ -298,7 +298,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               onChange={(e) =>
                 setStore((s) => ({ ...s, reservation_ttl_minutes: e.target.value }))
               }
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm tabular-nums text-foreground"
+              className={`${adminInputClass} h-10 text-sm tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
@@ -311,16 +311,16 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               onChange={(e) =>
                 setStore((s) => ({ ...s, loyalty_earn_bdt_per_point: e.target.value }))
               }
-              className="h-10 rounded-xl border border-border bg-background px-3 text-sm tabular-nums text-foreground"
+              className={`${adminInputClass} h-10 text-sm tabular-nums`}
             />
           </label>
         </div>
       </section>
 
       {/* Shipping Zones */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-medium">Shipping Zones & Delivery Rates</h2>
+          <h2 className="text-sm font-semibold">Shipping Zones & Delivery Rates</h2>
           {canWrite && (
             <button
               type="button"
@@ -338,7 +338,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                   },
                 ])
               }
-              className="rounded-full border border-border px-3 py-1 text-xs font-medium hover:bg-muted"
+              className={`${adminBtnSecondary} h-8 px-3`}
             >
               + Add zone
             </button>
@@ -349,7 +349,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
           {zones.map((z, idx) => (
             <div
               key={z.id ?? z.code}
-              className="grid gap-3 rounded-xl border border-border/80 p-4 sm:grid-cols-6"
+              className="grid gap-3 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)]/60 p-4 sm:grid-cols-6"
             >
               <label className="flex flex-col gap-1 text-[11px] text-muted-foreground sm:col-span-2">
                 Zone Name
@@ -361,7 +361,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                       prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
                     )
                   }
-                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                  className={adminInputClass}
                 />
               </label>
               <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
@@ -376,7 +376,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                       prev.map((row, i) => (i === idx ? { ...row, rateBdt: e.target.value } : row)),
                     )
                   }
-                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs tabular-nums text-foreground"
+                  className={`${adminInputClass} tabular-nums`}
                 />
               </label>
               <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
@@ -394,7 +394,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                     )
                   }
                   placeholder="None"
-                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs tabular-nums text-foreground"
+                  className={`${adminInputClass} tabular-nums`}
                 />
               </label>
               <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
@@ -409,7 +409,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                       ),
                     )
                   }
-                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                  className={adminInputClass}
                 />
               </label>
               <label className="flex items-center gap-2 pt-4 text-xs text-foreground">
@@ -434,8 +434,8 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
       </section>
 
       {/* Tax / VAT Settings */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
-        <h2 className="text-base font-medium">Tax / VAT Configuration</h2>
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <h2 className="text-sm font-semibold">Tax / VAT Configuration</h2>
         <div className="grid gap-4 sm:grid-cols-4">
           <label className="flex items-center gap-2 text-xs font-medium">
             <input
@@ -453,7 +453,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={taxMode}
               onChange={(e) => setTaxMode(e.target.value as "inclusive" | "exclusive")}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+              className={adminSelectClass}
             >
               <option value="inclusive">Tax-inclusive (included in price)</option>
               <option value="exclusive">Tax-exclusive (added at checkout)</option>
@@ -469,7 +469,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               max="50"
               value={taxPercent}
               onChange={(e) => setTaxPercent(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs tabular-nums text-foreground"
+              className={`${adminInputClass} tabular-nums`}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -478,7 +478,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               disabled={!canWrite}
               value={taxLabel}
               onChange={(e) => setTaxLabel(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+              className={adminInputClass}
             />
           </label>
         </div>
@@ -495,21 +495,25 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
       </section>
 
       {/* Payment Methods */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-medium">Payment Methods & Provider Adapters</h2>
-          <span className="text-xs text-muted-foreground">
-            SSLCommerz env credentials: {sslConfigured ? "Configured" : "Not configured yet"}
-          </span>
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Payment Methods & Provider Adapters</h2>
+          <AdminStatusPill
+            label={sslConfigured ? "SSLCommerz Configured" : "SSLCommerz Unconfigured"}
+            tone={sslConfigured ? "positive" : "neutral"}
+          />
         </div>
 
         <div className="space-y-3">
           {payments.map((pm, idx) => (
-            <div key={pm.id} className="space-y-3 rounded-xl border border-border/80 p-4">
+            <div
+              key={pm.id}
+              className="space-y-3 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)]/60 p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium">{pm.name}</p>
-                  <p className="text-xs text-muted-foreground">Code: {pm.code}</p>
+                  <p className="text-sm font-semibold">{pm.name}</p>
+                  <p className="font-mono text-[11px] text-muted-foreground">{pm.code}</p>
                 </div>
                 <label className="inline-flex items-center gap-2 text-xs font-medium">
                   <input
@@ -542,7 +546,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                       )
                     }
                     placeholder="e.g. bKash Merchant: 017XX-XXXXXX"
-                    className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                    className={adminInputClass}
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
@@ -557,7 +561,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                         ),
                       )
                     }
-                    className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                    className={adminInputClass}
                   />
                 </label>
               </div>

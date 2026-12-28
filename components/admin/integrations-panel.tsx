@@ -2,6 +2,19 @@
 
 import * as React from "react";
 import { Key, RefreshCw, ToggleLeft, Trash2, Webhook } from "lucide-react";
+import {
+  AdminNotice,
+  AdminPageHeader,
+  AdminSkeletonTable,
+  AdminStatusPill,
+  adminBtnDanger,
+  adminBtnPrimary,
+  adminBtnSecondary,
+  adminInputClass,
+  adminSurfaceClass,
+  adminTableWrapClass,
+  adminTheadClass,
+} from "@/components/admin/admin-ui";
 
 const API_KEY_SCOPES = [
   "products:read",
@@ -214,85 +227,92 @@ export function AdminIntegrationsPanel() {
     await load();
   };
 
-  if (loading) return <p className="py-10 text-sm text-muted-foreground">Loading integrations…</p>;
+  if (loading) return <AdminSkeletonTable rows={6} />;
 
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">
-          Integrations, API Keys, Webhooks & Extensions
-        </h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Control runtime feature flags, partner REST API v1 keys, HMAC-SHA256 signed outbound
-          webhooks, and provider credential readiness.
-        </p>
-      </div>
+    <div className="space-y-7">
+      <AdminPageHeader
+        title="Integrations, API Keys, Webhooks & Extensions"
+        description="Control runtime feature flags, partner REST API v1 keys, HMAC-SHA256 signed outbound webhooks, and provider credential readiness."
+      />
 
       {revealedSecret && (
-        <div className="rounded-2xl border border-foreground bg-muted/40 p-4 font-mono text-xs break-all">
+        <div className="rounded-xl border border-foreground bg-card p-4 font-mono text-xs break-all shadow-sm">
           {revealedSecret}
         </div>
       )}
-      {notice && (
-        <p className="rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs">{notice}</p>
-      )}
+      {notice && <AdminNotice>{notice}</AdminNotice>}
 
       {/* Provider Readiness */}
       {readiness && (
-        <section className="rounded-2xl border border-border p-6">
-          <h2 className="text-base font-medium">External Provider Readiness (Honest Status)</h2>
+        <section className={`${adminSurfaceClass} p-6`}>
+          <h2 className="text-sm font-semibold">External Provider Readiness</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
             {Object.entries(readiness.couriers).map(([key, c]) => (
-              <div key={key} className="rounded-xl border border-border/80 p-3">
+              <div
+                key={key}
+                className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5"
+              >
                 <p className="font-medium text-foreground">{c.name}</p>
-                <p className="mt-1 text-muted-foreground">
-                  {c.liveConfigured ? "Live API Ready" : "Sandbox Mode (no env keys)"}
-                </p>
+                <AdminStatusPill
+                  label={c.liveConfigured ? "Live API Ready" : "Sandbox Mode"}
+                  tone={c.liveConfigured ? "positive" : "warning"}
+                />
               </div>
             ))}
-            <div className="rounded-xl border border-border/80 p-3">
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
               <p className="font-medium text-foreground">SSLCommerz Gateway</p>
-              <p className="mt-1 text-muted-foreground">
-                {readiness.payments.sslcommerz.configured
-                  ? `Configured (${readiness.payments.sslcommerz.sandbox ? "Sandbox" : "Live"})`
-                  : "Adapter Ready (unconfigured)"}
-              </p>
+              <AdminStatusPill
+                label={
+                  readiness.payments.sslcommerz.configured
+                    ? readiness.payments.sslcommerz.sandbox
+                      ? "Configured (Sandbox)"
+                      : "Live Connected"
+                    : "Adapter Ready"
+                }
+                tone={readiness.payments.sslcommerz.configured ? "positive" : "neutral"}
+              />
             </div>
-            <div className="rounded-xl border border-border/80 p-3">
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
               <p className="font-medium text-foreground">bKash / Nagad Direct API</p>
-              <p className="mt-1 text-muted-foreground">
-                {readiness.payments.bkashTokenized.configured ||
-                readiness.payments.nagadCheckout.configured
-                  ? "Partially Configured"
-                  : "Manual TrxID Live · Direct API unconfigured"}
-              </p>
+              <AdminStatusPill
+                label={
+                  readiness.payments.bkashTokenized.configured ||
+                  readiness.payments.nagadCheckout.configured
+                    ? "Partially Configured"
+                    : "Manual TrxID Live"
+                }
+                tone="positive"
+              />
             </div>
-            <div className="rounded-xl border border-border/80 p-3">
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
               <p className="font-medium text-foreground">Email (Resend)</p>
-              <p className="mt-1 text-muted-foreground">
-                {readiness.notifications.emailConfigured ? "Live Connected" : "Local Preview Log"}
-              </p>
+              <AdminStatusPill
+                label={readiness.notifications.emailConfigured ? "Live Connected" : "Local Preview"}
+                tone={readiness.notifications.emailConfigured ? "positive" : "warning"}
+              />
             </div>
-            <div className="rounded-xl border border-border/80 p-3">
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
               <p className="font-medium text-foreground">SMS Webhook</p>
-              <p className="mt-1 text-muted-foreground">
-                {readiness.notifications.smsConfigured ? "Live Connected" : "Local Preview Log"}
-              </p>
+              <AdminStatusPill
+                label={readiness.notifications.smsConfigured ? "Live Connected" : "Local Preview"}
+                tone={readiness.notifications.smsConfigured ? "positive" : "warning"}
+              />
             </div>
           </div>
         </section>
       )}
 
       {/* Feature Flags */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
-        <h2 className="inline-flex items-center gap-2 text-base font-medium">
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
           <ToggleLeft className="size-4" /> Runtime Feature Flags & Extensions
         </h2>
         <div className="grid gap-3 md:grid-cols-2">
           {flags.map((flag) => (
             <div
               key={flag.key}
-              className="flex items-start justify-between gap-4 rounded-xl border border-border/80 p-4 text-xs"
+              className="flex items-start justify-between gap-4 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)]/60 p-4 text-xs"
             >
               <div>
                 <p className="font-medium text-foreground">{flag.name}</p>
@@ -302,10 +322,10 @@ export function AdminIntegrationsPanel() {
               <button
                 type="button"
                 onClick={() => void handleToggleFlag(flag)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium ${
+                className={`shrink-0 rounded-lg border px-3 py-1 text-[11px] font-medium transition-colors ${
                   flag.enabled
                     ? "border-foreground bg-foreground text-background"
-                    : "border-border text-muted-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {flag.enabled ? "Enabled" : "Off"}
@@ -316,23 +336,23 @@ export function AdminIntegrationsPanel() {
       </section>
 
       {/* Partner REST API v1 Keys */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
-        <h2 className="inline-flex items-center gap-2 text-base font-medium">
-          <Key className="size-4" /> Partner REST API v1 Keys (`/api/v1/products`, `/orders`, `/inventory`)
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
+          <Key className="size-4" /> Partner REST API v1 Keys
         </h2>
-        <form onSubmit={handleCreateKey} className="space-y-3 rounded-xl bg-muted/20 p-4 text-xs">
+        <form
+          onSubmit={handleCreateKey}
+          className="space-y-3 rounded-lg border border-border/70 bg-[var(--admin-surface-subtle)] p-4 text-xs"
+        >
           <div className="flex flex-wrap gap-2">
             <input
               required
               value={keyName}
               onChange={(e) => setKeyName(e.target.value)}
               placeholder="Key name (e.g. ERP Sync, POS Terminal)"
-              className="h-9 flex-1 rounded-lg border border-border bg-background px-3"
+              className={`${adminInputClass} flex-1`}
             />
-            <button
-              type="submit"
-              className="h-9 rounded-full bg-foreground px-4 font-medium text-background"
-            >
+            <button type="submit" className={adminBtnPrimary}>
               Generate key
             </button>
           </div>
@@ -362,11 +382,12 @@ export function AdminIntegrationsPanel() {
           {apiKeys.map((k) => (
             <div
               key={k.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 px-4 py-3"
             >
               <div>
                 <p className="font-medium text-foreground">
-                  {k.name} <span className="font-mono text-muted-foreground">({k.keyPrefix}…)</span>
+                  {k.name}{" "}
+                  <span className="font-mono text-muted-foreground">({k.keyPrefix}…)</span>
                 </p>
                 <p className="text-muted-foreground">
                   Scopes: {k.scopes.join(", ")} ·{" "}
@@ -377,12 +398,12 @@ export function AdminIntegrationsPanel() {
                 <button
                   type="button"
                   onClick={() => void handleRevokeKey(k.id)}
-                  className="rounded-full border border-destructive/40 px-3 py-1 text-destructive hover:bg-destructive/10"
+                  className={adminBtnDanger}
                 >
                   Revoke
                 </button>
               ) : (
-                <span className="text-muted-foreground">Revoked</span>
+                <AdminStatusPill label="Revoked" tone="danger" />
               )}
             </div>
           ))}
@@ -390,28 +411,27 @@ export function AdminIntegrationsPanel() {
       </section>
 
       {/* Signed Outbound Webhooks */}
-      <section className="space-y-4 rounded-2xl border border-border p-6">
+      <section className={`${adminSurfaceClass} space-y-4 p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="inline-flex items-center gap-2 text-base font-medium">
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
             <Webhook className="size-4" /> Signed Outbound Webhooks (HMAC-SHA256)
           </h2>
-          <button
-            type="button"
-            onClick={handleTestWebhooks}
-            className="rounded-full border border-border px-3.5 py-1.5 text-xs font-medium hover:bg-muted"
-          >
+          <button type="button" onClick={handleTestWebhooks} className={adminBtnSecondary}>
             Send test event
           </button>
         </div>
 
-        <form onSubmit={handleCreateWebhook} className="space-y-3 rounded-xl bg-muted/20 p-4 text-xs">
+        <form
+          onSubmit={handleCreateWebhook}
+          className="space-y-3 rounded-lg border border-border/70 bg-[var(--admin-surface-subtle)] p-4 text-xs"
+        >
           <div className="grid gap-2 sm:grid-cols-3">
             <input
               required
               value={whName}
               onChange={(e) => setWhName(e.target.value)}
               placeholder="Endpoint label"
-              className="h-9 rounded-lg border border-border bg-background px-3"
+              className={adminInputClass}
             />
             <input
               required
@@ -419,7 +439,7 @@ export function AdminIntegrationsPanel() {
               value={whUrl}
               onChange={(e) => setWhUrl(e.target.value)}
               placeholder="https://example.com/webhooks/drip4"
-              className="h-9 rounded-lg border border-border bg-background px-3 sm:col-span-2"
+              className={`${adminInputClass} sm:col-span-2`}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -443,10 +463,7 @@ export function AdminIntegrationsPanel() {
                 );
               })}
             </div>
-            <button
-              type="submit"
-              className="h-9 rounded-full bg-foreground px-4 font-medium text-background"
-            >
+            <button type="submit" className={adminBtnPrimary}>
               Add webhook
             </button>
           </div>
@@ -457,7 +474,7 @@ export function AdminIntegrationsPanel() {
             {webhooks.map((w) => (
               <div
                 key={w.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 px-4 py-3"
               >
                 <div>
                   <p className="font-medium text-foreground">{w.name}</p>
@@ -476,7 +493,7 @@ export function AdminIntegrationsPanel() {
                     });
                     await load();
                   }}
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-destructive"
+                  className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-[var(--admin-danger)]"
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -486,31 +503,33 @@ export function AdminIntegrationsPanel() {
         )}
 
         {deliveries.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-border">
+          <div className={adminTableWrapClass}>
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/35 text-[11px] uppercase text-muted-foreground">
+              <thead className={adminTheadClass}>
                 <tr>
-                  <th className="px-3 py-2">Event</th>
-                  <th className="px-3 py-2">Endpoint</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Attempts</th>
-                  <th className="px-3 py-2 text-right">Retry</th>
+                  <th className="px-3 py-2.5">Event</th>
+                  <th className="px-3 py-2.5">Endpoint</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Attempts</th>
+                  <th className="px-3 py-2.5 text-right">Retry</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody className="divide-y divide-border/75">
                 {deliveries.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-3 py-2 font-mono">{d.eventType}</td>
-                    <td className="px-3 py-2">{d.endpointName}</td>
-                    <td className="px-3 py-2">
-                      {d.status} {d.responseStatus ? `(HTTP ${d.responseStatus})` : ""}
+                  <tr key={d.id} className="hover:bg-muted/35">
+                    <td className="px-3 py-2.5 font-mono">{d.eventType}</td>
+                    <td className="px-3 py-2.5">{d.endpointName}</td>
+                    <td className="px-3 py-2.5">
+                      <AdminStatusPill
+                        label={`${d.status}${d.responseStatus ? ` (HTTP ${d.responseStatus})` : ""}`}
+                      />
                     </td>
-                    <td className="px-3 py-2 tabular-nums">{d.attempts}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2.5 tabular-nums">{d.attempts}</td>
+                    <td className="px-3 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => void handleRetryDelivery(d.id)}
-                        className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5 hover:bg-muted"
+                        className={`${adminBtnSecondary} h-7 px-2.5`}
                       >
                         <RefreshCw className="size-3" /> Retry
                       </button>
