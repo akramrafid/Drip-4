@@ -49,8 +49,8 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   autoplay?: boolean;
   /** Milliseconds each piece faces the front during autoplay. */
   interval?: number;
-  /** Drawn hanger. Use "none" when your photos already include a hanger with its hook at the top. */
-  hanger?: "wood" | "matte" | "none";
+  /** Drawn hanger. Use "fitted" to pair photo-cutout wooden hangers with unified 3D boutique chrome hooks & collars, or "none" when photos include their own complete hook. */
+  hanger?: "wood" | "matte" | "fitted" | "none";
   labels?: ClothingRailHeroLabels;
   /** Opens a specific garment's detail dialog by id (e.g. from external search). */
   openItemId?: string | null;
@@ -63,7 +63,8 @@ const VB_W = 200;
 const VB_H = 310;
 const ASPECT = VB_W / VB_H;
 const HOOK_TOP = 4;
-const RAIL_R = 4.6;
+const FITTED_HOOK_PIVOT = 7.2;
+const RAIL_R = 4.4;
 const REST = -70;
 const PERSPECTIVE = 1100;
 const GAP = 0.035;
@@ -331,11 +332,14 @@ function Defs({ uid }: { uid: string }) {
           <stop offset="0.6" stopColor="white" stopOpacity="0.08" />
           <stop offset="1" stopColor="black" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id={`${uid}-chrome`} gradientUnits="userSpaceOnUse" x1="98.5" x2="101.7" y1="0" y2="0">
-          <stop offset="0" stopColor="color-mix(in oklab, white 45%, gray)" />
-          <stop offset="0.35" stopColor="white" />
-          <stop offset="0.78" stopColor="color-mix(in oklab, gray 65%, black)" />
-          <stop offset="1" stopColor="color-mix(in oklab, gray 75%, white)" />
+        <linearGradient id={`${uid}-chrome`} gradientUnits="userSpaceOnUse" x1="94" x2="106" y1="0" y2="0">
+          <stop offset="0" stopColor="#7b8089" />
+          <stop offset="0.22" stopColor="#e5e8ed" />
+          <stop offset="0.38" stopColor="#ffffff" />
+          <stop offset="0.58" stopColor="#8d929c" />
+          <stop offset="0.78" stopColor="#3e424a" />
+          <stop offset="0.92" stopColor="#9da2ac" />
+          <stop offset="1" stopColor="#5c6069" />
         </linearGradient>
         <pattern id={`${uid}-rib`} width="2.6" height="8" patternUnits="userSpaceOnUse">
           <rect width="1.1" height="8" fill="black" fillOpacity="0.2" />
@@ -354,7 +358,197 @@ function Defs({ uid }: { uid: string }) {
         <filter id={`${uid}-soft`} x="-20%" y="-5%" width="140%" height="110%">
           <feGaussianBlur stdDeviation="2.4" />
         </filter>
+        <clipPath id={`${uid}-side-hook-clip`}>
+          <rect x="85" y="-10" width="30" height="12.95" />
+          <rect x="100.5" y="2.8" width="15" height="30" />
+          <rect x="97.5" y="10.0" width="15" height="22" />
+        </clipPath>
+        <clipPath id={`${uid}-front-hook-clip`}>
+          <rect x="85" y="-10" width="30" height="12.95" />
+          <rect x="97.4" y="2.8" width="4.6" height="30" />
+        </clipPath>
+        <linearGradient id={`${uid}-chrome-v`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#f8f9fb" />
+          <stop offset="0.28" stopColor="#d2d6dd" />
+          <stop offset="0.55" stopColor="#565b64" />
+          <stop offset="0.82" stopColor="#a9aeb8" />
+          <stop offset="1" stopColor="#3c4048" />
+        </linearGradient>
+        <linearGradient id={`${uid}-collar`} gradientUnits="userSpaceOnUse" x1="96" x2="104" y1="0" y2="0">
+          <stop offset="0" stopColor="#52565f" />
+          <stop offset="0.22" stopColor="#d4d8df" />
+          <stop offset="0.38" stopColor="#ffffff" />
+          <stop offset="0.56" stopColor="#7a7f89" />
+          <stop offset="0.78" stopColor="#34373e" />
+          <stop offset="0.93" stopColor="#9398a2" />
+          <stop offset="1" stopColor="#464a52" />
+        </linearGradient>
+        <linearGradient id={`${uid}-flange`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#d8dce2" />
+          <stop offset="0.16" stopColor="#f2f4f7" />
+          <stop offset="0.48" stopColor="#a7acb6" />
+          <stop offset="0.84" stopColor="#6f747e" />
+          <stop offset="1" stopColor="#464a53" />
+        </linearGradient>
+        <linearGradient id={`${uid}-sleeve`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#c9cdd4" />
+          <stop offset="0.18" stopColor="#ffffff" />
+          <stop offset="0.42" stopColor="#989da7" />
+          <stop offset="0.58" stopColor="#454952" />
+          <stop offset="0.78" stopColor="#8f949e" />
+          <stop offset="1" stopColor="#2c2f36" />
+        </linearGradient>
       </defs>
+    </svg>
+  );
+}
+
+function RailBracket({ uid, side, railR }: { uid: string; side: "left" | "right"; railR: number }) {
+  const isRight = side === "right";
+  const bracketH = Math.max(36, Math.round(railR * 7.6));
+  const bracketW = Math.round(bracketH * 0.96);
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 44 46"
+      width={bracketW}
+      height={bracketH}
+      className="pointer-events-none absolute overflow-visible"
+      style={{
+        top: "50%",
+        [isRight ? "right" : "left"]: 12,
+        transform: isRight ? "translateY(-50%) scaleX(-1)" : "translateY(-50%)",
+        filter: "drop-shadow(0 4px 8px rgba(0, 0, 0, 0.22)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.16))",
+      }}
+    >
+      {/* Subtle wall ambient occlusion halo */}
+      <rect x="4" y="2.5" width="18" height="41" rx="3.5" fill="black" fillOpacity="0.14" />
+      {/* Turned outer end-cap finial */}
+      <rect x="1" y="17.5" width="4.5" height="11" rx="1.6" fill={`url(#${uid}-sleeve)`} />
+      <line x1="2.2" y1="18.8" x2="2.2" y2="27.2" stroke="white" strokeOpacity="0.48" strokeWidth="0.7" />
+      {/* Architectural brushed steel escutcheon wall plate */}
+      <rect x="4.5" y="2" width="17.5" height="42" rx="3.2" fill={`url(#${uid}-flange)`} />
+      {/* Chamfered specular highlight & lower bevel */}
+      <rect x="5" y="2.5" width="16.5" height="41" rx="2.8" fill="none" stroke="white" strokeOpacity="0.58" strokeWidth="0.7" />
+      <path d="M21.7,5 L21.7,41.5 C21.7,42.8 20.8,43.7 19.5,43.7 L6.5,43.7" fill="none" stroke="black" strokeOpacity="0.34" strokeWidth="0.9" />
+      {/* Countersunk Hex / Allen Socket Head Bolts (top & bottom) */}
+      {[9.5, 36.5].map((cy) => (
+        <g key={cy}>
+          <circle cx="13.2" cy={cy + 0.5} r="3.1" fill="white" fillOpacity="0.38" />
+          <circle cx="13.2" cy={cy} r="3" fill="#4f545e" />
+          <circle cx="13.2" cy={cy} r="2.35" fill={`url(#${uid}-chrome-v)`} />
+          <circle cx="13.2" cy={cy} r="2.35" fill="none" stroke="black" strokeOpacity="0.32" strokeWidth="0.45" />
+          <polygon
+            points={`13.2,${cy - 1.3} 14.3,${cy - 0.65} 14.3,${cy + 0.65} 13.2,${cy + 1.3} 12.1,${cy + 0.65} 12.1,${cy - 0.65}`}
+            fill="#23262c"
+          />
+          <line x1="12.2" y1={cy - 0.7} x2="13.2" y2={cy - 1.25} stroke="white" strokeOpacity="0.38" strokeWidth="0.35" />
+        </g>
+      ))}
+      {/* Turned cylindrical socket collar & machined sleeve wrapping the rail */}
+      <rect x="21.5" y="15.2" width="12.5" height="15.6" rx="2.2" fill={`url(#${uid}-sleeve)`} />
+      {/* Metal-on-metal shadow seam against plate */}
+      <rect x="21.5" y="15.2" width="1.6" height="15.6" fill="black" fillOpacity="0.3" />
+      {/* Machined decorative collar ring & set-screw groove */}
+      <rect x="28.8" y="15.5" width="1.1" height="15" fill="black" fillOpacity="0.35" />
+      <rect x="29.9" y="15.5" width="0.8" height="15" fill="white" fillOpacity="0.45" />
+      {/* Outer chamfered lip hugging the steel rail */}
+      <rect x="33.4" y="16.4" width="3.4" height="13.2" rx="1" fill={`url(#${uid}-sleeve)`} />
+      <rect x="36.4" y="16.8" width="1.1" height="12.4" fill="black" fillOpacity="0.32" />
+      <line x1="22.8" y1="17.8" x2="35.8" y2="17.8" stroke="white" strokeOpacity="0.62" strokeWidth="0.85" />
+    </svg>
+  );
+}
+
+/**
+ * Unified architectural boutique swivel hook & machined ferrule collar.
+ * On the rail, the back curve cleanly terminates at the rod's upper silhouette (y=2.7)
+ * so the solid brushed-steel bar physically occludes the rear tail of the hook.
+ */
+function FittedHardware({
+  uid,
+  orientation,
+  lifted = false,
+}: {
+  uid: string;
+  orientation: "side" | "front" | "detail";
+  lifted?: boolean;
+}) {
+  // Swivel ferrule & stepped washer seated cleanly on top of the wooden hanger crown (y=20.8..26.6)
+  const collar = (
+    <g>
+      {/* Subtle dark ambient occlusion shadow on top of the wooden hanger neck */}
+      <ellipse cx="100" cy="26.4" rx="4.4" ry="1.25" fill="black" fillOpacity="0.32" />
+      {/* Base flanged seating washer */}
+      <rect x="96.1" y="24.9" width="7.8" height="1.65" rx="0.8" fill={`url(#${uid}-collar)`} />
+      <line x1="96.9" y1="25.2" x2="103.1" y2="25.2" stroke="white" strokeOpacity="0.5" strokeWidth="0.38" />
+      {/* Stepped cylindrical swivel barrel */}
+      <rect x="97.3" y="21.9" width="5.4" height="3.2" rx="0.9" fill={`url(#${uid}-collar)`} />
+      {/* Precision machining groove */}
+      <line x1="97.4" y1="23.5" x2="102.6" y2="23.5" stroke="black" strokeOpacity="0.35" strokeWidth="0.45" />
+      <line x1="97.5" y1="23.9" x2="102.5" y2="23.9" stroke="white" strokeOpacity="0.4" strokeWidth="0.35" />
+      {/* Upper tapered swivel neck */}
+      <path d="M98.5,20.3 L101.5,20.3 L102.1,22.1 L97.9,22.1 Z" fill={`url(#${uid}-collar)`} />
+      {/* Crisp vertical specular highlight */}
+      <line x1="98.9" y1="20.6" x2="98.9" y2="26.1" stroke="white" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round" />
+    </g>
+  );
+
+  if (orientation === "detail" || lifted) {
+    // Full open C-hook for the lifted Detail inspection stage hanging from the ceiling drop rod
+    const fullHook =
+      "M100,21.0 L100,14.6 C100,12.2 105.6,11.2 105.6,7.0 C105.6,3.3 103.2,1.65 100.0,1.65 C97.1,1.65 95.3,3.1 94.9,5.1";
+    const fullHookHi =
+      "M99.4,20.4 L99.4,14.4 C99.4,11.9 104.9,10.9 104.9,6.9 C104.9,3.7 102.8,2.25 100.0,2.25 C97.5,2.25 96.0,3.4 95.5,4.7";
+    return (
+      <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+        <path d={fullHook} fill="none" stroke="black" strokeOpacity="0.24" strokeWidth="2.8" strokeLinecap="round" transform="translate(0.7 0.9)" />
+        <path d={fullHook} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.3" strokeLinecap="round" />
+        <path d={fullHookHi} fill="none" stroke="white" strokeOpacity="0.74" strokeWidth="0.65" strokeLinecap="round" />
+        <circle cx="94.9" cy="5.1" r="1.15" fill={`url(#${uid}-chrome-v)`} />
+        {collar}
+      </svg>
+    );
+  }
+
+  if (orientation === "side") {
+    // Side-on view on the rail: inner hook arch rests flush on top of the steel bar (y=2.8),
+    // rear tail curves down to y=5.5 and is clipped razor-clean at the bar's exact upper horizon (y=2.95)
+    // so it genuinely disappears BEHIND the solid brushed steel tube.
+    const sideHook =
+      "M94.6,5.2 C94.8,2.7 97.0,1.65 100.0,1.65 C103.3,1.65 105.6,4.0 105.6,7.2 C105.6,11.1 100,12.1 100,14.9 L100,21.0";
+    const sideHookHi =
+      "M95.3,4.6 C95.5,2.9 97.4,2.2 100.0,2.2 C102.8,2.2 104.9,4.3 104.9,7.1 C104.9,10.7 99.4,11.8 99.4,14.7 L99.4,20.5";
+    return (
+      <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+        <g clipPath={`url(#${uid}-side-hook-clip)`}>
+          {/* Soft shadow cast by the chrome hook curve across the brushed steel bar */}
+          <path d={sideHook} fill="none" stroke="black" strokeOpacity="0.34" strokeWidth="3.0" strokeLinecap="round" transform="translate(0.9 1.1)" />
+          {/* Primary brushed stainless hook */}
+          <path d={sideHook} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.3" strokeLinecap="round" />
+          {/* Razor overhead studio reflection */}
+          <path d={sideHookHi} fill="none" stroke="white" strokeOpacity="0.78" strokeWidth="0.65" strokeLinecap="round" />
+        </g>
+        {/* Subtle metal-on-metal contact shadow directly under the resting crown on top of the bar */}
+        <ellipse cx="100.1" cy="3.0" rx="2.7" ry="0.65" fill="black" fillOpacity="0.34" />
+        {collar}
+      </svg>
+    );
+  }
+
+  // Front-facing view on the rail: rear leg drops behind the bar and clips cleanly at y=2.95,
+  // while the front vertical stem descends cleanly in front of the brushed steel tube.
+  const frontHook = "M100,21.0 L100,3.2 C100,1.9 101.0,1.65 102.2,1.65 C103.6,1.65 104.3,2.5 104.3,4.8";
+  const frontHookHi = "M99.4,20.4 L99.4,3.1 C99.4,2.25 100.5,2.15 101.9,2.2";
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      <g clipPath={`url(#${uid}-front-hook-clip)`}>
+        <path d={frontHook} fill="none" stroke="black" strokeOpacity="0.32" strokeWidth="3.0" strokeLinecap="round" transform="translate(0.9 1.1)" />
+        <path d={frontHook} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.4" strokeLinecap="round" />
+        <path d={frontHookHi} fill="none" stroke="white" strokeOpacity="0.76" strokeWidth="0.65" strokeLinecap="round" />
+      </g>
+      <ellipse cx="100" cy="3.0" rx="2.3" ry="0.62" fill="black" fillOpacity="0.32" />
+      {collar}
     </svg>
   );
 }
@@ -369,16 +563,20 @@ function Hook({ uid }: { uid: string }) {
     <>
       <path d={HOOK} fill="none" stroke="black" strokeOpacity="0.28" strokeWidth="3.4" strokeLinecap="round" transform="translate(0.9 1.1)" />
       <path d={HOOK} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.6" strokeLinecap="round" />
-      <path d={HOOK_HI} fill="none" stroke="white" strokeOpacity="0.6" strokeWidth="0.6" strokeLinecap="round" />
+      <path d={HOOK_HI} fill="none" stroke="white" strokeOpacity="0.7" strokeWidth="0.65" strokeLinecap="round" />
       <ellipse cx="105.9" cy="0.6" rx="1.9" ry="0.9" fill="black" fillOpacity="0.4" />
-      <rect x="96" y="27" width="8" height="9" rx="2" fill={`url(#${uid}-chrome)`} />
-      <rect x="97.2" y="28.2" width="2" height="6.6" rx="1" fill="white" fillOpacity="0.5" />
+      <rect x="96" y="27" width="8" height="9" rx="2" fill={`url(#${uid}-collar)`} />
+      <line x1="96.3" y1="31.5" x2="103.7" y2="31.5" stroke="black" strokeOpacity="0.28" strokeWidth="0.55" />
+      <rect x="97.2" y="28.2" width="1.8" height="6.6" rx="0.9" fill="white" fillOpacity="0.55" />
     </>
   );
 }
 
-function Hanger({ uid, side, kind, material }: { uid: string; side: "front" | "back"; kind: GarmentKind | null; material: "wood" | "matte" | "none" }) {
+function Hanger({ uid, side, kind, material, lifted = false }: { uid: string; side: "front" | "back"; kind: GarmentKind | null; material: "wood" | "matte" | "fitted" | "none"; lifted?: boolean }) {
   const art = kind ? artFor(kind, side) : null;
+  if (material === "fitted") {
+    return <FittedHardware uid={uid} orientation={lifted ? "detail" : "front"} lifted={lifted} />;
+  }
   const bar = material === "wood" ? `url(#${uid}-wood)` : "currentColor";
   return (
     <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className={`absolute inset-0 size-full overflow-visible ${material === "matte" ? "text-foreground/85" : ""}`}>
@@ -398,8 +596,11 @@ function Hanger({ uid, side, kind, material }: { uid: string; side: "front" | "b
   );
 }
 
-function SideHanger({ uid, material }: { uid: string; material: "wood" | "matte" | "none" }) {
+function SideHanger({ uid, material }: { uid: string; material: "wood" | "matte" | "fitted" | "none" }) {
   if (material === "none") return null;
+  if (material === "fitted") {
+    return <FittedHardware uid={uid} orientation="side" />;
+  }
   const bar = material === "wood" ? `url(#${uid}-wood)` : "currentColor";
   return (
     <svg aria-hidden="true" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMin meet" className={`absolute inset-0 size-full overflow-visible ${material === "matte" ? "text-foreground/85" : ""}`}>
@@ -506,7 +707,7 @@ function SideArt({ uid, kind, color, trim }: { uid: string; kind: GarmentKind; c
   );
 }
 
-function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) {
+function Photo({ src, alt, full, clipHook = false }: { src: string; alt: string; full: boolean; clipHook?: boolean }) {
   return (
     <span
       role={alt ? "img" : undefined}
@@ -518,6 +719,7 @@ function Photo({ src, alt, full }: { src: string; alt: string; full: boolean }) 
         backgroundPosition: "top center",
         backgroundSize: "contain",
         backgroundRepeat: "no-repeat",
+        clipPath: clipHook ? "inset(7.35% 0 0 0)" : undefined,
       }}
     />
   );
@@ -567,6 +769,7 @@ export function ClothingRailHero({
   const drapes = React.useRef([] as (HTMLSpanElement | null)[]);
   const shades = React.useRef([] as (HTMLSpanElement | null)[]);
   const shadows = React.useRef([] as (HTMLSpanElement | null)[]);
+  const railShadows = React.useRef([] as (HTMLSpanElement | null)[]);
   const tags = React.useRef([] as (HTMLSpanElement | null)[]);
   const sim = React.useRef(emptySim());
   const [size, setSize] = React.useState({ width: 0, h: 300, carousel: false });
@@ -636,7 +839,10 @@ export function ClothingRailHero({
     if (!slot) return;
     const angle = s.turn[i] ?? REST;
     const swing = s.swing[i] ?? 0;
-    slot.style.transform = `translate3d(${((s.x[i] ?? 0) - w / 2).toFixed(2)}px,0,0)`;
+    const xPos = s.x[i] ?? 0;
+    slot.style.transform = `translate3d(${(xPos - w / 2).toFixed(2)}px,0,0)`;
+    const rsh = railShadows.current[i];
+    if (rsh) rsh.style.transform = `translate3d(${xPos.toFixed(2)}px,0,0)`;
     const sw = swings.current[i];
     if (sw) sw.style.transform = `rotate(${swing.toFixed(3)}deg)`;
     const e = clamp(1 - angle / REST, 0, 1);
@@ -960,8 +1166,9 @@ export function ClothingRailHero({
   const current = active === null ? null : items[active];
   const h = size.h;
   const boxW = h * ASPECT;
-  const railY = Math.round(h * 0.07) + 10;
-  const railR = Math.max(3, Math.round((RAIL_R / VB_H) * h * 10) / 10);
+  const hookPivot = hanger === "fitted" ? FITTED_HOOK_PIVOT : HOOK_TOP;
+  const railY = Math.round(h * 0.085) + 12;
+  const railR = Math.max(3.5, Math.round((RAIL_R / VB_H) * h * 10) / 10);
   const bottom = count ? Math.max(...items.map((item) => (item.image ? VB_H : SIDE[item.kind ?? "tee"].hem + 8))) / VB_H : 1;
 
   return (
@@ -997,15 +1204,88 @@ export function ClothingRailHero({
         onKeyDown={onKeyDown}
       >
         <div aria-hidden="true" data-rail className="pointer-events-none absolute inset-x-0 z-0" style={{ top: railY - railR, height: railR * 2 }}>
-          <div className="absolute inset-x-0 h-3 rounded-full bg-foreground/10 blur-[5px]" style={{ top: railR * 2 + 1 }} />
-          <div className="absolute inset-0 rounded-full" style={{ background: "linear-gradient(to bottom, color-mix(in oklab, var(--color-muted-foreground) 35%, white) 0%, white 18%, color-mix(in oklab, var(--color-muted-foreground) 70%, white) 38%, var(--color-muted-foreground) 62%, color-mix(in oklab, var(--color-muted-foreground) 55%, black) 100%)", boxShadow: "0 1px 0 color-mix(in oklab, var(--color-foreground) 18%, transparent)" }} />
-          <div className="absolute inset-0 rounded-full opacity-40 mix-blend-overlay" style={{ background: "repeating-linear-gradient(90deg, transparent 0 2px, color-mix(in oklab, white 40%, transparent) 2px 3px, transparent 3px 7px)" }} />
-          {[0, 1].map((side) => (
-            <div key={side} className="absolute top-1/2 h-7 w-4 -translate-y-1/2 rounded-[3px]" style={{ [side ? "right" : "left"]: 6, background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 60%, white), var(--color-muted-foreground) 55%, color-mix(in oklab, var(--color-muted-foreground) 60%, black))", boxShadow: "0 3px 6px color-mix(in oklab, var(--color-foreground) 18%, transparent)" }}>
-              <span className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-foreground/35" />
-              <span className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/35" />
-            </div>
+          {/* Gallery wall standoff ambient cast shadow (offset cleanly downward & feathered at ends) */}
+          <div
+            className="absolute inset-x-6 rounded-full"
+            style={{
+              top: railR * 2 + 5,
+              height: Math.max(10, railR * 2.2),
+              background:
+                "linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--color-foreground) 13%, transparent) 8%, color-mix(in oklab, var(--color-foreground) 10%, transparent) 50%, color-mix(in oklab, var(--color-foreground) 13%, transparent) 92%, transparent 100%)",
+              filter: "blur(7px)",
+            }}
+          />
+          {/* Tight underside contact occlusion shadow */}
+          <div
+            className="absolute inset-x-7 rounded-full"
+            style={{
+              top: railR * 2 - 1,
+              height: Math.max(3, railR * 0.75),
+              background: "color-mix(in oklab, var(--color-foreground) 22%, transparent)",
+              filter: "blur(2.5px)",
+            }}
+          />
+
+          {/* Solid architectural brushed stainless steel tubular rail (cleanly socketed between brackets) */}
+          <div
+            className="absolute inset-y-0 overflow-hidden rounded-full"
+            style={{
+              left: 34,
+              right: 34,
+              background:
+                "linear-gradient(to bottom, #c7cbd2 0%, #f5f7fa 12%, #ffffff 19%, #dce0e6 29%, #8f949e 44%, #494d56 56%, #7d828c 71%, #adb2bc 82%, #4a4e57 93%, #25282e 100%)",
+              boxShadow:
+                "inset 0 0.75px 0 rgba(255,255,255,0.85), inset 0 -1px 1px rgba(0,0,0,0.45), 0 1px 2px rgba(0,0,0,0.16)",
+            }}
+          >
+            {/* Longitudinal gallery studio spotlight & bracket-end occlusion falloff */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.08) 3%, rgba(255,255,255,0.16) 24%, rgba(255,255,255,0.04) 50%, rgba(255,255,255,0.14) 76%, rgba(0,0,0,0.08) 97%, rgba(0,0,0,0.34) 100%)",
+              }}
+            />
+            {/* Ultra-fine horizontal brushed-steel micro-sheen (lengthwise along the axis) */}
+            <div
+              className="absolute inset-0 opacity-25 mix-blend-overlay"
+              style={{
+                background:
+                  "repeating-linear-gradient(to bottom, rgba(255,255,255,0.5) 0px, rgba(255,255,255,0.5) 0.5px, transparent 0.5px, transparent 1.5px)",
+              }}
+            />
+            {/* Crisp studio softbox overhead highlight ribbon */}
+            <div
+              className="absolute inset-x-0"
+              style={{
+                top: "14%",
+                height: "12%",
+                background:
+                  "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.75) 6%, rgba(255,255,255,0.92) 50%, rgba(255,255,255,0.75) 94%, transparent 100%)",
+              }}
+            />
+          </div>
+
+          {/* Dynamic 60fps per-hanger metal-on-metal contact shadows sliding across the steel rail */}
+          {items.map((item, i) => (
+            <span
+              key={`rsh-${item.id}`}
+              ref={(node) => { railShadows.current[i] = node; }}
+              className="pointer-events-none absolute left-0 top-0 block h-full"
+              style={{
+                width: 22,
+                marginLeft: -11,
+                visibility: lifted === i ? "hidden" : undefined,
+                transform: `translate3d(${(sim.current.x[i] ?? 0).toFixed(2)}px,0,0)`,
+                background:
+                  "radial-gradient(ellipse 55% 60% at 50% 25%, rgba(0,0,0,0.46) 0%, rgba(0,0,0,0.16) 55%, transparent 100%)",
+              }}
+            />
           ))}
+
+          {/* Precision machined architectural wall-mount flanges with hex socket bolts & turned collars */}
+          <RailBracket uid={uid} side="left" railR={railR} />
+          <RailBracket uid={uid} side="right" railR={railR} />
         </div>
 
         {items.map((item, i) => {
@@ -1013,8 +1293,10 @@ export function ClothingRailHero({
           const color = item.color ?? "var(--color-muted-foreground)";
           const trim = item.trim ?? mix(color, -0.12);
           const turned = active === i;
+          const isFitted = hanger === "fitted" && Boolean(item.image);
+          const fullPhoto = hanger === "none" || hanger === "fitted";
           const mask = item.image ? `url("${item.image}")` : silhouetteMask(kind, "front");
-          const photoBox = hanger === "none" ? "inset-0" : "inset-x-0 bottom-0 top-[8%]";
+          const photoBox = fullPhoto ? "inset-0" : "inset-x-0 bottom-0 top-[8%]";
           return (
             <button
               key={item.id}
@@ -1027,38 +1309,39 @@ export function ClothingRailHero({
               aria-describedby={`${uid}-caption`}
               aria-pressed={turned}
               className="absolute left-0 cursor-pointer rounded-xl outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-              style={{ top: railY - (HOOK_TOP / VB_H) * h, width: boxW, height: h, zIndex: turned ? 30 : 10 + i, visibility: lifted === i ? "hidden" : undefined, transform: `translate3d(${((sim.current.x[i] ?? 0) - boxW / 2).toFixed(2)}px,0,0)` }}
+              style={{ top: railY - (hookPivot / VB_H) * h, width: boxW, height: h, zIndex: turned ? 30 : 10 + i, visibility: lifted === i ? "hidden" : undefined, transform: `translate3d(${((sim.current.x[i] ?? 0) - boxW / 2).toFixed(2)}px,0,0)` }}
               onFocus={() => { setFocusIndex(i); if (pointer.current.id < 0) { stop(); choose(i); } }}
               onClick={(event) => { const pending = pendingOpen.current; pendingOpen.current = -1; if (event.detail === 0 || pending === i) open(i); }}
             >
-              <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(HOOK_TOP / VB_H) * 100}%` }}>
+              <span ref={(node) => { swings.current[i] = node; }} className="absolute inset-0" style={{ transformOrigin: `50% ${(hookPivot / VB_H) * 100}%` }}>
                 <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ filter: `blur(${Math.max(3, h * 0.022).toFixed(1)}px)` }}>
-                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat` }} />
+                  <span ref={(node) => { shadows.current[i] = node; }} className={`absolute block bg-black opacity-[0.16] dark:opacity-60 ${item.image ? photoBox : "inset-0"}`} style={{ WebkitMask: `${mask} top center / contain no-repeat`, mask: `${mask} top center / contain no-repeat`, clipPath: isFitted ? "inset(7.35% 0 0 0)" : undefined }} />
                 </span>
                 {(item.sideImage || !item.image) && (
                   <span ref={(node) => { sides.current[i] = node; }} data-face="side" className="absolute inset-0" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(0deg)` }}>
+                    {item.sideImage ? <Photo src={item.sideImage} alt="" full={fullPhoto} clipHook={isFitted} /> : <SideArt uid={uid} kind={kind} color={color} trim={trim} />}
                     <SideHanger uid={uid} material={hanger} />
-                    {item.sideImage ? <Photo src={item.sideImage} alt="" full={hanger === "none"} /> : <SideArt uid={uid} kind={kind} color={color} trim={trim} />}
                   </span>
                 )}
                 <span ref={(node) => { turns.current[i] = node; }} data-turn className="absolute inset-0 rounded-lg [transform-style:preserve-3d]" style={{ transform: `perspective(${PERSPECTIVE}px) rotateY(${REST}deg)`, opacity: item.image && !item.sideImage ? 1 : 0 }}>
                   {(["front", "back"] as const).map((side) => (
                     <span key={side} data-face={side} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: side === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
-                      <Hanger uid={uid} side={side} kind={item.image ? null : kind} material={hanger} />
+                      {!isFitted && <Hanger uid={uid} side={side} kind={item.image ? null : kind} material={hanger} />}
                       <span ref={side === "front" ? (node) => { drapes.current[i] = node; } : undefined} data-drape className="absolute inset-0 origin-top [transform:skewX(var(--drape,0deg))]" style={side === "back" ? { transform: "skewX(calc(var(--drape, 0deg) * -1))" } : undefined}>
                         {item.image
-                          ? <Photo src={(side === "back" ? item.backImage : undefined) ?? item.image} alt="" full={hanger === "none"} />
+                          ? <Photo src={(side === "back" ? item.backImage : undefined) ?? item.image} alt="" full={fullPhoto} clipHook={isFitted} />
                           : <Fabric uid={uid} kind={kind} side={side} color={color} trim={trim} />}
-                        <span ref={side === "front" ? (node) => { shades.current[i] = node; } : undefined} className={`pointer-events-none absolute bg-black ${item.image ? photoBox : "inset-0"}`} style={{ opacity: "var(--shade, 0.2)", WebkitMask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat`, mask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat` }} />
+                        <span ref={side === "front" ? (node) => { shades.current[i] = node; } : undefined} className={`pointer-events-none absolute bg-black ${item.image ? photoBox : "inset-0"}`} style={{ opacity: "var(--shade, 0.2)", clipPath: isFitted ? "inset(7.35% 0 0 0)" : undefined, WebkitMask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat`, mask: `${item.image ? `url("${(side === "back" ? item.backImage : undefined) ?? item.image}")` : silhouetteMask(kind, side)} top center / contain no-repeat` }} />
                       </span>
+                      {isFitted && <Hanger uid={uid} side={side} kind={null} material="fitted" />}
                     </span>
                   ))}
                 </span>
                 {item.tag && (
-                  <span ref={(node) => { tags.current[i] = node; }} aria-hidden="true" className="pointer-events-none absolute left-1/2 origin-top" style={{ top: (32 / VB_H) * h, transform: "rotate(-12deg)" }}>
-                    <span className="block h-[14px] w-px translate-x-[3px] bg-foreground/35" />
-                    <span className="block -translate-x-1/2 translate-x-[3px] whitespace-nowrap rounded-[3px] border border-foreground/10 bg-card px-1.5 pb-1 pt-2 text-[9px] font-semibold leading-none tracking-wide text-card-foreground shadow-[0_2px_6px_color-mix(in_oklab,var(--color-foreground)_18%,transparent)]">
-                      <span className="absolute left-1/2 top-[3px] size-[3px] -translate-x-1/2 rounded-full bg-foreground/30" />
+                  <span ref={(node) => { tags.current[i] = node; }} aria-hidden="true" className="pointer-events-none absolute left-1/2 origin-top" style={{ top: (25.8 / VB_H) * h, transform: "rotate(-11deg)" }}>
+                    <span className="block h-[15px] w-px translate-x-[3px] bg-gradient-to-b from-foreground/50 to-foreground/25" />
+                    <span className="relative block -translate-x-1/2 translate-x-[3px] whitespace-nowrap rounded-[3px] border border-foreground/12 bg-card px-2 pb-1.5 pt-2.5 text-[9.5px] font-semibold leading-none tracking-[0.04em] tabular-nums text-card-foreground shadow-[0_3px_8px_color-mix(in_oklab,var(--color-foreground)_16%,transparent),0_1px_1px_color-mix(in_oklab,var(--color-foreground)_8%,transparent)]">
+                      <span className="absolute left-1/2 top-[3.5px] size-[4px] -translate-x-1/2 rounded-full border border-foreground/35 bg-background/90" />
                       {item.tag}
                     </span>
                   </span>
@@ -1109,7 +1392,7 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, source, deta
   item: RailGarment;
   index: number;
   total: number;
-  hanger: "wood" | "matte" | "none";
+  hanger: "wood" | "matte" | "fitted" | "none";
   labels: ClothingRailHeroLabels;
   reduced: boolean;
   source: () => DOMRect | null;
@@ -1239,13 +1522,32 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, source, deta
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
+  const isFitted = hanger === "fitted" && Boolean(item.image);
+  const fullPhoto = hanger === "none" || hanger === "fitted";
+  const detailHookAnchor = isFitted ? 1.65 : HOOK_TOP;
+
   const stage = (
     <div className="relative mx-auto flex h-[min(62vh,560px)] w-full max-w-[440px] items-center justify-center">
       <div
         ref={figureRef}
         className={`relative mx-auto aspect-[200/310] h-full max-h-full origin-top transition-opacity duration-200 motion-reduce:transition-none ${activePhoto ? "pointer-events-none opacity-0" : "opacity-100"}`}
       >
-        <div aria-hidden="true" className="absolute left-1/2 top-[-40vh] h-[40vh] w-[3px] -translate-x-1/2 rounded-full" style={{ background: "linear-gradient(to right, color-mix(in oklab, var(--color-muted-foreground) 50%, white), var(--color-muted-foreground), color-mix(in oklab, var(--color-muted-foreground) 50%, black))", top: `calc(-40vh + ${(HOOK_TOP / VB_H) * 100}%)` }} />
+        {/* Architectural brushed-steel ceiling suspension cable + cylindrical micro clamp */}
+        <div
+          aria-hidden="true"
+          className="absolute left-1/2 h-[42vh] w-[2px] -translate-x-1/2"
+          style={{
+            background: "linear-gradient(to right, #6f747e, #f1f3f6 40%, #3d4149)",
+            top: `calc(-42vh + ${(detailHookAnchor / VB_H) * 100}%)`,
+          }}
+        >
+          <span
+            className="absolute bottom-[-3px] left-1/2 block h-[8px] w-[7px] -translate-x-1/2 rounded-[2px] shadow-sm"
+            style={{
+              background: "linear-gradient(to right, #585d66, #ffffff 36%, #747983 68%, #343840)",
+            }}
+          />
+        </div>
         <div
           className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
           style={{ perspective: "1400px" }}
@@ -1257,10 +1559,11 @@ function Detail({ uid, item, index, total, hanger, labels, reduced, source, deta
           <div ref={spinRef} className="absolute inset-0 [transform-style:preserve-3d]">
             {(["front", "back"] as const).map((face) => (
               <div key={face} className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: face === "back" ? "rotateY(180deg)" : undefined, ["--garment-color" as string]: color, ["--garment-under" as string]: mix(color, -0.42) }}>
-                <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} />
+                {!isFitted && <Hanger uid={uid} side={face} kind={item.image ? null : kind} material={hanger} lifted />}
                 {item.image
-                  ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={hanger === "none"} />
+                  ? <Photo src={(face === "back" ? item.backImage : undefined) ?? item.image} alt={face === "front" ? item.name : ""} full={fullPhoto} clipHook={isFitted} />
                   : <Fabric uid={uid} kind={kind} side={face} color={color} trim={trim} />}
+                {isFitted && <Hanger uid={uid} side={face} kind={null} material="fitted" lifted />}
               </div>
             ))}
           </div>

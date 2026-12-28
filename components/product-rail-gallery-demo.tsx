@@ -287,7 +287,7 @@ export default function ClothingRailHeroDemo({
       <main className="flex flex-1 flex-col items-center justify-center">
         <ClothingRailHero
           items={railGarments}
-          hanger="none"
+          hanger="fitted"
           heading={activeCategoryLabel ? `${activeCategoryLabel} on the rail.` : defaultHeading}
           caption={defaultCaption}
           autoplay={autoplay}
