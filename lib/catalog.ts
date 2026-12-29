@@ -36,7 +36,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳999",
     description:
       "Heavyweight boxy black full sleeve with white gothic Adrenaline calligraphy printed down both sleeves.",
-    details: ["৳999", "Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
+    details: ["Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
     image: "/garments/black-full-sleeve/front.webp",
     backImage: "/garments/black-full-sleeve/back.webp",
     sideImage: "/garments/black-full-sleeve/side.webp",
@@ -80,7 +80,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳999",
     description:
       "Heavyweight boxy off-white full sleeve finished with black gothic Adrenaline calligraphy along both sleeves.",
-    details: ["৳999", "Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
+    details: ["Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
     image: "/garments/white-full-sleeve/front.webp",
     backImage: "/garments/white-full-sleeve/back.webp",
     sideImage: "/garments/white-full-sleeve/side.webp",
@@ -124,7 +124,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳1,700",
     description:
       "Structured heavyweight chocolate fleece hoodie with rolled raw-edge hem, wide cuffs, and a tonal stitched 4 on the back.",
-    details: ["৳1,700", "Heavyweight fleece", "Raw hem & cuffs", "Stitched back 4"],
+    details: ["Heavyweight fleece", "Raw hem & cuffs", "Stitched back 4"],
     image: "/garments/chocolate-hoodie/front.webp",
     backImage: "/garments/chocolate-hoodie/back.webp",
     sideImage: "/garments/chocolate-hoodie/side.webp",
@@ -163,7 +163,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳999",
     description:
       "Jet-black pullover hoodie with crimson-red shoulder panels and a bold dripping Bredrin chest print.",
-    details: ["৳999", "Red shoulder panels", "Kangaroo pocket", "Bredrin chest print"],
+    details: ["Red shoulder panels", "Kangaroo pocket", "Bredrin chest print"],
     image: "/garments/bredrin-black-hoodie/front.webp",
     backImage: "/garments/bredrin-black-hoodie/back.webp",
     sideImage: "/garments/bredrin-black-hoodie/side.webp",
@@ -197,7 +197,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳1,000",
     description:
       "Cobalt-blue chunky fisherman-ribbed raglan pullover with red cursive script embroidered above the left cuff.",
-    details: ["৳1,000", "Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
+    details: ["Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
     image: "/garments/blue-pullover-sweater/front.webp",
     backImage: "/garments/blue-pullover-sweater/back.webp",
     sideImage: "/garments/blue-pullover-sweater/side.webp",
@@ -226,7 +226,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳1,000",
     description:
       "Butter-yellow chunky fisherman-ribbed raglan pullover with red cursive script embroidered above the left cuff.",
-    details: ["৳1,000", "Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
+    details: ["Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
     image: "/garments/yellow-pullover-sweater/front.webp",
     backImage: "/garments/yellow-pullover-sweater/back.webp",
     sideImage: "/garments/yellow-pullover-sweater/side.webp",

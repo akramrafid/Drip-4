@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { cmsPages } from "@/db/schema";
 import { ensureSeededOnce, slugify } from "./catalog-service";
@@ -12,6 +12,22 @@ export function listPublishedFooterPages() {
       id: cmsPages.id,
       slug: cmsPages.slug,
       title: cmsPages.title,
+    })
+    .from(cmsPages)
+    .where(and(eq(cmsPages.status, "published"), eq(cmsPages.showInFooter, true)))
+    .orderBy(asc(cmsPages.sortOrder), asc(cmsPages.title))
+    .all();
+}
+
+export function listAllPublishedCmsPages() {
+  ensureSeededOnce();
+  const db = getDb();
+  return db
+    .select({
+      id: cmsPages.id,
+      slug: cmsPages.slug,
+      title: cmsPages.title,
+      updatedAt: cmsPages.updatedAt,
     })
     .from(cmsPages)
     .where(eq(cmsPages.status, "published"))

@@ -22,10 +22,11 @@ import {
   type UserRole,
 } from "@/db/schema";
 import { ensureSeededOnce } from "./catalog-service";
+import { formatDhakaDayLabel, getDhakaDayKey, shiftDhakaDayKey } from "./dates";
 import { getEffectiveProductPriceMinor, getEffectiveVariantPriceMinor } from "./pricing";
 import { hasPermission } from "./rbac";
 
-export function buildAdminOverviewForRole(role: UserRole) {
+export function buildAdminOverviewForRole(role: UserRole, now = new Date()) {
   ensureSeededOnce();
   const db = getDb();
 
@@ -40,9 +41,8 @@ export function buildAdminOverviewForRole(role: UserRole) {
   const canSettings = hasPermission(role, "settings:read");
   const canAudit = hasPermission(role, "audit:read");
 
-  const now = new Date();
   const nowIso = now.toISOString();
-  const todayPrefix = nowIso.slice(0, 10);
+  const todayDhakaKey = getDhakaDayKey(now);
 
   const kpis: Record<string, unknown> = {};
   const payload: Record<string, unknown> = {
@@ -70,7 +70,7 @@ export function buildAdminOverviewForRole(role: UserRole) {
       (o) => o.status !== "cancelled" && o.status !== "failed" && o.status !== "refunded",
     );
     const todaySalesMinor = validSalesOrders
-      .filter((o) => o.createdAt.startsWith(todayPrefix))
+      .filter((o) => getDhakaDayKey(o.createdAt) === todayDhakaKey)
       .reduce((sum, o) => sum + o.totalMinor, 0);
     const grossSalesMinor = validSalesOrders.reduce((sum, o) => sum + o.totalMinor, 0);
     const refundedMinor = allOrders.reduce((sum, o) => sum + (o.refundedMinor ?? 0), 0);
@@ -92,22 +92,18 @@ export function buildAdminOverviewForRole(role: UserRole) {
       string,
       { date: string; label: string; orders: number; grossMinor: number; netMinor: number }
     >();
-    const formatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
     for (let offset = 29; offset >= 0; offset--) {
-      const d = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset),
-      );
-      const key = d.toISOString().slice(0, 10);
+      const key = shiftDhakaDayKey(todayDhakaKey, -offset);
       dayBuckets.set(key, {
         date: key,
-        label: formatter.format(d),
+        label: formatDhakaDayLabel(key),
         orders: 0,
         grossMinor: 0,
         netMinor: 0,
       });
     }
     for (const o of validSalesOrders) {
-      const key = o.createdAt.slice(0, 10);
+      const key = getDhakaDayKey(o.createdAt);
       const bucket = dayBuckets.get(key);
       if (!bucket) continue;
       bucket.orders += 1;

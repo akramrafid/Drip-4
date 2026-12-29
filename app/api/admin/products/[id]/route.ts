@@ -130,21 +130,29 @@ export async function DELETE(
     if (!prev) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
-    deleteAdminProduct(id);
+    const { searchParams } = new URL(request.url);
+    const permanent = searchParams.get("mode") === "permanent";
+    const result = deleteAdminProduct(id, { permanent });
 
     recordAuditLog({
       actorUserId: actor.id,
       actorEmail: actor.email,
       actorRole: actor.role,
-      action: "product.deleted",
+      action: result.action === "deleted" ? "product.deleted" : "product.archived",
       entityType: "product",
       entityId: id,
-      summary: `Deleted product "${prev.name}"`,
+      summary:
+        result.action === "deleted"
+          ? `Permanently deleted draft product "${prev.name}"`
+          : `Archived product "${prev.name}"`,
       ipAddress: getClientIp(request),
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, action: result.action });
   } catch (err) {
+    if (err instanceof Error && (err.message.includes("draft") || err.message.includes("order history"))) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     return handleApiError(err);
   }
 }

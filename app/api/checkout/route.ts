@@ -30,6 +30,7 @@ const checkoutSchema = z.object({
   loyaltyPointsToRedeem: z.number().int().min(0).max(1_000_000).optional().nullable(),
   customerNote: z.string().max(500).optional().nullable(),
   idempotencyKey: z.string().min(8).max(120).optional().nullable(),
+  expectedTotalMinor: z.number().int().min(0).optional().nullable(),
   acceptTerms: z.literal(true, {
     message: "Please accept the store terms before placing your order.",
   }),
@@ -111,6 +112,7 @@ export async function POST(request: Request) {
       reservationSessionKey: user?.id ?? guestToken ?? cartId,
       customerNote: body.customerNote,
       idempotencyKey: body.idempotencyKey,
+      expectedTotalMinor: body.expectedTotalMinor,
       userId: user?.id ?? null,
       clearCartId: cartId,
       actorUserId: user?.id ?? null,

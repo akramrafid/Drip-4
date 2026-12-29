@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import {
   categories,
+  orderItems,
   productMedia,
   products,
   productVariants,
@@ -15,7 +16,7 @@ import type { GarmentKind } from "@/components/ui/product-rail-gallery";
 import { isProductionRuntime } from "@/lib/env";
 import { pickPublicStoreSettings } from "./store-settings";
 import { formatMoneyMinor } from "./money";
-import { getEffectiveProductPriceMinor, getEffectiveVariantPriceMinor } from "./pricing";
+import { getEffectiveVariantPriceMinor, resolveProductPricing } from "./pricing";
 
 export interface HydratedVariant {
   id: string;
@@ -50,6 +51,8 @@ export interface HydratedProduct {
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   effectivePriceMinor: number;
+  isOnSale: boolean;
+  compareAtPriceMinor: number | null;
   priceFormatted: string;
   details: string[];
   frontImage: string | null;
@@ -87,6 +90,14 @@ export function getPublicStoreSettings(): Record<string, string> {
   return pickPublicStoreSettings(getStoreSettingsMap());
 }
 
+const PRICE_TAG_REGEX = /^৳\s*[\d,]+(?:\.\d+)?$/;
+
+export function stripPriceDetails(details: string[]): string[] {
+  return details
+    .map((d) => d.trim())
+    .filter((d) => Boolean(d) && !PRICE_TAG_REGEX.test(d));
+}
+
 function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduct[] {
   if (rows.length === 0) return [];
   const db = getDb();
@@ -120,7 +131,8 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
   const now = new Date();
   return rows.map((p) => {
     const cat = catMap.get(p.categoryId);
-    const effectivePriceMinor = getEffectiveProductPriceMinor(p, now);
+    const pricing = resolveProductPricing(p, now);
+    const effectivePriceMinor = pricing.effectivePriceMinor;
     const media = mediaByProd.get(p.id) ?? [];
     const vars = (variantsByProd.get(p.id) ?? []).map((v) => {
       const priceMinor = getEffectiveVariantPriceMinor(p, v.priceMinor, now);
@@ -140,7 +152,7 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
     let details: string[] = [];
     try {
       const parsed = JSON.parse(p.detailsJson);
-      if (Array.isArray(parsed)) details = parsed.map(String);
+      if (Array.isArray(parsed)) details = stripPriceDetails(parsed.map(String));
     } catch {
       details = [];
     }
@@ -166,6 +178,8 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
       saleStartsAt: p.saleStartsAt,
       saleEndsAt: p.saleEndsAt,
       effectivePriceMinor,
+      isOnSale: pricing.isOnSale,
+      compareAtPriceMinor: pricing.compareAtPriceMinor,
       priceFormatted: formatMoneyMinor(effectivePriceMinor),
       details,
       frontImage: p.frontImage,
@@ -566,9 +580,52 @@ export function updateAdminProduct(
   return getAdminProductById(id)!;
 }
 
-export function deleteAdminProduct(id: string): void {
+export function archiveAdminProduct(id: string): HydratedProduct {
   const db = getDb();
   const existing = db.select().from(products).where(eq(products.id, id)).get();
   if (!existing) throw new Error("Product not found.");
+  db.update(products)
+    .set({
+      status: "archived",
+      showOnRail: false,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(products.id, id))
+    .run();
+  return getAdminProductById(id)!;
+}
+
+export function deleteAdminProduct(
+  id: string,
+  options?: { permanent?: boolean },
+): { action: "archived" | "deleted" } {
+  const db = getDb();
+  const existing = db.select().from(products).where(eq(products.id, id)).get();
+  if (!existing) throw new Error("Product not found.");
+
+  if (!options?.permanent) {
+    archiveAdminProduct(id);
+    return { action: "archived" };
+  }
+
+  if (existing.status !== "draft") {
+    throw new Error(
+      "Only draft products that have never been ordered can be permanently deleted. Archive this product instead to preserve history.",
+    );
+  }
+
+  const ordered = db
+    .select({ id: orderItems.id })
+    .from(orderItems)
+    .where(eq(orderItems.productId, id))
+    .limit(1)
+    .get();
+  if (ordered) {
+    throw new Error(
+      "This product appears in order history and cannot be permanently deleted. Archive it instead.",
+    );
+  }
+
   db.delete(products).where(eq(products.id, id)).run();
+  return { action: "deleted" };
 }

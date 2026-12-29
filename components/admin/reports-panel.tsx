@@ -11,13 +11,12 @@ import {
   triggerCsvDownload,
 } from "@/components/admin/admin-ui";
 import type { AnalyticsReport } from "@/lib/domain/reports-service";
+import { getDhakaDayKey, shiftDhakaDayKey } from "@/lib/domain/dates";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
 export function AdminReportsPanel() {
-  const [from, setFrom] = React.useState(() =>
-    new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  );
-  const [to, setTo] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = React.useState(() => shiftDhakaDayKey(getDhakaDayKey(), -30));
+  const [to, setTo] = React.useState(() => getDhakaDayKey());
   const [report, setReport] = React.useState<AnalyticsReport | null>(null);
   const [loading, setLoading] = React.useState(true);
 

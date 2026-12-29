@@ -46,49 +46,56 @@ export const adminBtnDanger =
 
 export type StatusTone = "neutral" | "positive" | "warning" | "danger";
 
+const EXACT_STATUS_TONES: Record<string, StatusTone> = {
+  // Positive
+  published: "positive",
+  paid: "positive",
+  completed: "positive",
+  delivered: "positive",
+  approved: "positive",
+  active: "positive",
+  enabled: "positive",
+  sent: "positive",
+  live: "positive",
+  exchanged: "positive",
+  // Warning
+  pending: "warning",
+  pending_payment: "warning",
+  pending_verification: "warning",
+  processing: "warning",
+  on_hold: "warning",
+  requested: "warning",
+  received: "warning",
+  packing: "warning",
+  shipped: "warning",
+  dispatched: "warning",
+  draft: "warning",
+  sandbox: "warning",
+  logged_local: "warning",
+  queued: "warning",
+  partially_refunded: "warning",
+  needs_checking: "warning",
+  // Danger
+  cancelled: "danger",
+  canceled: "danger",
+  failed: "danger",
+  refunded: "danger",
+  rejected: "danger",
+  returned: "danger",
+  suspended: "danger",
+  revoked: "danger",
+  critical: "danger",
+  unpaid: "danger",
+  // Neutral
+  inactive: "neutral",
+  disabled: "neutral",
+  archived: "neutral",
+  unfulfilled: "neutral",
+};
+
 export function statusToneFor(rawStatus: string): StatusTone {
-  const s = rawStatus.toLowerCase();
-  if (
-    s.includes("published") ||
-    s.includes("paid") ||
-    s.includes("completed") ||
-    s.includes("delivered") ||
-    s.includes("approved") ||
-    s.includes("active") ||
-    s.includes("enabled") ||
-    s.includes("sent") ||
-    s.includes("live")
-  ) {
-    return "positive";
-  }
-  if (
-    s.includes("pending") ||
-    s.includes("processing") ||
-    s.includes("hold") ||
-    s.includes("requested") ||
-    s.includes("packing") ||
-    s.includes("shipped") ||
-    s.includes("draft") ||
-    s.includes("sandbox") ||
-    s.includes("logged_local") ||
-    s.includes("queued") ||
-    s.includes("partial")
-  ) {
-    return "warning";
-  }
-  if (
-    s.includes("cancel") ||
-    s.includes("fail") ||
-    s.includes("refund") ||
-    s.includes("reject") ||
-    s.includes("suspend") ||
-    s.includes("revoked") ||
-    s.includes("critical") ||
-    s.includes("unpaid")
-  ) {
-    return "danger";
-  }
-  return "neutral";
+  const key = rawStatus.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return EXACT_STATUS_TONES[key] ?? "neutral";
 }
 
 export function AdminStatusPill({

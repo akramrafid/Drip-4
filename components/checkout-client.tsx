@@ -53,6 +53,7 @@ interface PlacedOrderReceipt {
   totalMinor: number;
   couponCode: string | null;
   giftCardCode: string | null;
+  loyaltyPointsPending?: number;
   createdAt: string;
   items: {
     id: string;
@@ -107,10 +108,14 @@ export function CheckoutClient() {
   const [giftCardInput, setGiftCardInput] = React.useState("");
   const [appliedGiftCard, setAppliedGiftCard] = React.useState<string | null>(null);
   const [loyaltyPointsInput, setLoyaltyPointsInput] = React.useState(0);
-  const [quoteTotals, setQuoteTotals] = React.useState<AuthoritativeTotals | null>(null);
+  const [quoteState, setQuoteState] = React.useState<{
+    key: string;
+    totals: AuthoritativeTotals;
+  } | null>(null);
   const [promoMsg, setPromoMsg] = React.useState<string | null>(null);
   const [promoError, setPromoError] = React.useState<string | null>(null);
   const [quoting, setQuoting] = React.useState(false);
+  const quoteSeqRef = React.useRef(0);
 
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -156,6 +161,28 @@ export function CheckoutClient() {
   const selectedZone = zones.find((z) => z.id === shippingZoneId) ?? zones[0];
   const selectedPayment = payments.find((p) => p.code === paymentMethodCode) ?? payments[0];
 
+  const bagSignature = React.useMemo(
+    () =>
+      (cart?.items ?? [])
+        .map((i) => `${i.variantId}:${i.quantity}:${i.unitPriceMinor}`)
+        .sort()
+        .join("|"),
+    [cart?.items],
+  );
+
+  const currentQuoteKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        bagSignature,
+        zoneId: selectedZone?.id ?? "",
+        coupon: appliedCoupon ?? "",
+        giftCard: appliedGiftCard ?? "",
+        loyaltyPts: loyaltyPointsInput,
+        email: customerEmail.trim().toLowerCase(),
+      }),
+    [bagSignature, selectedZone?.id, appliedCoupon, appliedGiftCard, loyaltyPointsInput, customerEmail],
+  );
+
   const requestAuthoritativeQuote = React.useCallback(
     async (opts?: {
       zoneId?: string;
@@ -166,13 +193,22 @@ export function CheckoutClient() {
     }) => {
       const zId = opts?.zoneId ?? selectedZone?.id;
       if (!zId || !cart || cart.items.length === 0) return;
+      const couponToTry = opts?.coupon !== undefined ? opts.coupon : appliedCoupon;
+      const giftToTry = opts?.giftCard !== undefined ? opts.giftCard : appliedGiftCard;
+      const ptsToTry = opts?.loyaltyPts !== undefined ? opts.loyaltyPts : loyaltyPointsInput;
+      const targetKey = JSON.stringify({
+        bagSignature,
+        zoneId: zId,
+        coupon: couponToTry ?? "",
+        giftCard: giftToTry ?? "",
+        loyaltyPts: ptsToTry,
+        email: customerEmail.trim().toLowerCase(),
+      });
+      const seq = ++quoteSeqRef.current;
       setQuoting(true);
       setPromoError(null);
       if (opts?.showSuccessMsg) setPromoMsg(null);
       try {
-        const couponToTry = opts?.coupon !== undefined ? opts.coupon : appliedCoupon;
-        const giftToTry = opts?.giftCard !== undefined ? opts.giftCard : appliedGiftCard;
-        const ptsToTry = opts?.loyaltyPts !== undefined ? opts.loyaltyPts : loyaltyPointsInput;
         const res = await fetch("/api/checkout/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -185,22 +221,51 @@ export function CheckoutClient() {
           }),
         });
         const data = await res.json();
+        if (seq !== quoteSeqRef.current) return;
         if (!res.ok) {
           setPromoError(data.error || "Could not apply code.");
           return;
         }
-        setQuoteTotals(data.totals);
+        const appliedKey = JSON.stringify({
+          bagSignature,
+          zoneId: zId,
+          coupon: data.couponCodeApplied ?? "",
+          giftCard: data.giftCardCodeApplied ?? "",
+          loyaltyPts: data.loyaltyPointsApplied ?? ptsToTry,
+          email: customerEmail.trim().toLowerCase(),
+        });
+        setQuoteState({ key: appliedKey || targetKey, totals: data.totals });
         setAppliedCoupon(data.couponCodeApplied);
         setAppliedGiftCard(data.giftCardCodeApplied);
         if (opts?.showSuccessMsg) {
           setPromoMsg("Authoritative checkout quote updated.");
         }
       } finally {
-        setQuoting(false);
+        if (seq === quoteSeqRef.current) {
+          setQuoting(false);
+        }
       }
     },
-    [selectedZone?.id, cart, appliedCoupon, appliedGiftCard, loyaltyPointsInput, customerEmail],
+    [
+      selectedZone?.id,
+      cart,
+      bagSignature,
+      appliedCoupon,
+      appliedGiftCard,
+      loyaltyPointsInput,
+      customerEmail,
+    ],
   );
+
+  // Task 2.5: Automatically refresh quote whenever bag, zone, or applied codes change
+  React.useEffect(() => {
+    if (!selectedZone?.id || !cart || cart.items.length === 0) return;
+    if (quoteState?.key === currentQuoteKey) return;
+    const timer = window.setTimeout(() => {
+      void requestAuthoritativeQuote();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedZone?.id, cart, currentQuoteKey, quoteState?.key, requestAuthoritativeQuote]);
 
   const fallbackPreviewTotals = React.useMemo(() => {
     if (!cart || cart.items.length === 0 || !selectedZone) return null;
@@ -219,11 +284,12 @@ export function CheckoutClient() {
     }
   }, [cart, selectedZone, tax]);
 
-  const activeTotals = quoteTotals ?? fallbackPreviewTotals;
+  const quoteIsFresh = quoteState !== null && quoteState.key === currentQuoteKey;
+  const activeTotals = quoteIsFresh ? quoteState.totals : fallbackPreviewTotals;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedZone || !selectedPayment) return;
+    if (!selectedZone || !selectedPayment || !activeTotals || !quoteIsFresh) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -242,6 +308,7 @@ export function CheckoutClient() {
           loyaltyPointsToRedeem: loyaltyPointsInput > 0 ? loyaltyPointsInput : undefined,
           customerNote: customerNote.trim() || undefined,
           idempotencyKey: idempotencyKeyRef.current,
+          expectedTotalMinor: activeTotals.totalMinor,
           acceptTerms,
           shippingAddress: {
             recipientName: customerName,
@@ -256,6 +323,10 @@ export function CheckoutClient() {
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 409 && data.totals) {
+          setQuoteState({ key: currentQuoteKey, totals: data.totals as AuthoritativeTotals });
+          idempotencyKeyRef.current = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        }
         setError(data.error || "Could not place order.");
         return;
       }
@@ -285,6 +356,12 @@ export function CheckoutClient() {
                 Thank you, {receipt.customerName}. Your order has been recorded with authoritative
                 pricing and reserved inventory.
               </p>
+              {receipt.loyaltyPointsPending && receipt.loyaltyPointsPending > 0 && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground">
+                  <Sparkles className="size-3.5" />
+                  You will get {receipt.loyaltyPointsPending} points after delivery.
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -896,12 +973,14 @@ export function CheckoutClient() {
 
           <button
             type="submit"
-            disabled={submitting || !acceptTerms}
+            disabled={submitting || quoting || !quoteIsFresh || !acceptTerms}
             className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-full bg-foreground px-6 text-sm font-medium text-background shadow-sm transition-opacity hover:opacity-92 disabled:opacity-45"
           >
             {submitting
               ? "Placing order…"
-              : `Place Order · ${activeTotals ? formatMoneyMinor(activeTotals.totalMinor) : ""}`}
+              : quoting || !quoteIsFresh
+                ? "Updating total…"
+                : `Place Order · ${activeTotals ? formatMoneyMinor(activeTotals.totalMinor) : ""}`}
           </button>
         </aside>
       </form>

@@ -242,9 +242,9 @@ export function ProductDetailClient({
                 <span className="text-2xl font-semibold tabular-nums text-foreground">
                   {selected ? formatMoneyMinor(selected.priceMinor) : product.priceFormatted}
                 </span>
-                {product.salePriceMinor && product.salePriceMinor < product.basePriceMinor && (
+                {product.isOnSale && product.compareAtPriceMinor !== null && (
                   <span className="text-sm tabular-nums text-muted-foreground line-through">
-                    {formatMoneyMinor(product.basePriceMinor)}
+                    {formatMoneyMinor(product.compareAtPriceMinor)}
                   </span>
                 )}
                 {initialReviews.count > 0 && (

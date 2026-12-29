@@ -6,6 +6,7 @@ import { Heart, Search } from "lucide-react";
 import type { HeaderCategory } from "@/components/site-header";
 import { useStore } from "@/components/store-shell";
 import type { HydratedProduct } from "@/lib/domain/catalog-service";
+import { formatMoneyMinor } from "@/lib/domain/money";
 
 export function ShopClient({
   products,
@@ -264,9 +265,16 @@ export function ShopClient({
                         .join(" / ") || "Out of stock"}
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-                    {product.priceFormatted}
-                  </span>
+                  <div className="shrink-0 text-right">
+                    <span className="text-sm font-semibold tabular-nums text-foreground">
+                      {product.priceFormatted}
+                    </span>
+                    {product.isOnSale && product.compareAtPriceMinor !== null && (
+                      <span className="ml-1.5 text-xs tabular-nums text-muted-foreground line-through">
+                        {formatMoneyMinor(product.compareAtPriceMinor)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </Link>
             );

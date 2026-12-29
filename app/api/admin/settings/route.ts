@@ -156,8 +156,21 @@ export async function PATCH(request: Request) {
     if (body.shippingZones) {
       for (let i = 0; i < body.shippingZones.length; i++) {
         const zItem = body.shippingZones[i];
-        const areasJson = JSON.stringify(zItem.areas ?? ["*"]);
         if (zItem.id) {
+          const existingZone = db
+            .select()
+            .from(shippingZones)
+            .where(eq(shippingZones.id, zItem.id))
+            .get();
+          const areasJson =
+            zItem.areas !== undefined
+              ? JSON.stringify(zItem.areas)
+              : (existingZone?.areasJson ?? JSON.stringify(["*"]));
+          const instructions =
+            zItem.instructions !== undefined
+              ? zItem.instructions
+              : (existingZone?.instructions ?? null);
+
           db.update(shippingZones)
             .set({
               name: zItem.name.trim(),
@@ -167,7 +180,7 @@ export async function PATCH(request: Request) {
               rateMinor: zItem.rateMinor,
               freeShippingThresholdMinor: zItem.freeShippingThresholdMinor,
               estimatedDays: zItem.estimatedDays.trim(),
-              instructions: zItem.instructions ?? null,
+              instructions,
               isActive: zItem.isActive,
               sortOrder: zItem.sortOrder ?? i + 1,
               updatedAt: now,
@@ -175,6 +188,7 @@ export async function PATCH(request: Request) {
             .where(eq(shippingZones.id, zItem.id))
             .run();
         } else {
+          const areasJson = JSON.stringify(zItem.areas ?? ["*"]);
           db.insert(shippingZones)
             .values({
               id: `zone_${crypto.randomUUID().slice(0, 8)}`,

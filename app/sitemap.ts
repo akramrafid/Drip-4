@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 import { listPublishedProducts } from "@/lib/domain/catalog-service";
-import { listPublishedFooterPages } from "@/lib/domain/cms-service";
+import { listAllPublishedCmsPages } from "@/lib/domain/cms-service";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
   const products = listPublishedProducts();
-  const pages = listPublishedFooterPages();
+  const pages = listAllPublishedCmsPages();
 
   const staticEntries: MetadataRoute.Sitemap = [
     { url: `${baseUrl}/`, changeFrequency: "daily", priority: 1.0 },

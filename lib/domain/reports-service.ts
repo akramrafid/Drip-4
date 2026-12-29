@@ -11,6 +11,12 @@ import {
   stockMovements,
 } from "@/db/schema";
 import { ensureSeededOnce, listAdminProducts, slugify } from "./catalog-service";
+import {
+  getDhakaDayKey,
+  getDhakaEndOfDayIso,
+  getDhakaStartOfDayIso,
+  shiftDhakaDayKey,
+} from "./dates";
 
 export interface AnalyticsReport {
   range: { from: string; to: string };
@@ -38,21 +44,36 @@ export interface AnalyticsReport {
   paymentBreakdown: { method: string; orders: number; totalMinor: number }[];
 }
 
-export function buildAnalyticsReport(params?: { from?: string; to?: string }): AnalyticsReport {
+export function buildAnalyticsReport(params?: {
+  from?: string;
+  to?: string;
+  now?: Date;
+}): AnalyticsReport {
   ensureSeededOnce();
   const db = getDb();
 
-  const toDate = params?.to ? new Date(params.to) : new Date();
-  const fromDate = params?.from
-    ? new Date(params.from)
-    : new Date(toDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const refNow = params?.now ?? new Date();
+  const toDayKey =
+    params?.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to.trim())
+      ? params.to.trim()
+      : params?.to
+        ? getDhakaDayKey(params.to)
+        : getDhakaDayKey(refNow);
+  const fromDayKey =
+    params?.from && /^\d{4}-\d{2}-\d{2}$/.test(params.from.trim())
+      ? params.from.trim()
+      : params?.from
+        ? getDhakaDayKey(params.from)
+        : shiftDhakaDayKey(toDayKey, -30);
 
-  const fromIso = fromDate.toISOString();
-  const toEnd = new Date(toDate);
-  if (params?.to && params.to.length <= 10) {
-    toEnd.setUTCHours(23, 59, 59, 999);
-  }
-  const toIso = toEnd.toISOString();
+  const fromIso =
+    params?.from && params.from.length > 10
+      ? new Date(params.from).toISOString()
+      : getDhakaStartOfDayIso(fromDayKey);
+  const toIso =
+    params?.to && params.to.length > 10
+      ? new Date(params.to).toISOString()
+      : getDhakaEndOfDayIso(toDayKey);
 
   const allOrders = db
     .select()
@@ -96,10 +117,10 @@ export function buildAnalyticsReport(params?: { from?: string; to?: string }): A
     if (count > 1) repeatCustomers += 1;
   }
 
-  // Daily series
+  // Daily series grouped in Asia/Dhaka calendar days
   const dailyMap = new Map<string, { orders: number; grossMinor: number; netMinor: number }>();
   for (const o of validOrders) {
-    const day = o.createdAt.slice(0, 10);
+    const day = getDhakaDayKey(o.createdAt);
     const cur = dailyMap.get(day) ?? { orders: 0, grossMinor: 0, netMinor: 0 };
     cur.orders += 1;
     cur.grossMinor += o.subtotalMinor;
@@ -181,7 +202,7 @@ export function buildAnalyticsReport(params?: { from?: string; to?: string }): A
     .sort((a, b) => b.totalMinor - a.totalMinor);
 
   return {
-    range: { from: fromIso.slice(0, 10), to: toIso.slice(0, 10) },
+    range: { from: fromDayKey, to: toDayKey },
     summary: {
       orderCount: allOrders.length,
       completedCount: allOrders.filter((o) => o.status === "completed").length,
@@ -273,13 +294,17 @@ export function exportOrdersCsv(params?: { from?: string; to?: string }): string
   const db = getDb();
   let rows = db.select().from(orders).orderBy(desc(orders.createdAt)).all();
   if (params?.from) {
-    const fromIso = new Date(params.from).toISOString();
+    const fromIso =
+      params.from.length <= 10
+        ? getDhakaStartOfDayIso(params.from.trim())
+        : new Date(params.from).toISOString();
     rows = rows.filter((o) => o.createdAt >= fromIso);
   }
   if (params?.to) {
-    const end = new Date(params.to);
-    if (params.to.length <= 10) end.setUTCHours(23, 59, 59, 999);
-    const toIso = end.toISOString();
+    const toIso =
+      params.to.length <= 10
+        ? getDhakaEndOfDayIso(params.to.trim())
+        : new Date(params.to).toISOString();
     rows = rows.filter((o) => o.createdAt <= toIso);
   }
 

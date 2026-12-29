@@ -4,6 +4,8 @@ import { checkRateLimit } from "@/lib/domain/auth";
 import {
   addOrUpdateCartItem,
   clearCartItems,
+  emptyHydratedCart,
+  getExistingCart,
   getHydratedCart,
   getOrCreateCart,
 } from "@/lib/domain/cart-service";
@@ -27,14 +29,15 @@ export async function GET() {
   try {
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();
-    const { cartId, createdGuestToken } = getOrCreateCart({
+    const existing = getExistingCart({
       userId: user?.id,
       guestToken,
     });
-    const cart = getHydratedCart(cartId);
-    const res = NextResponse.json({ cart });
-    if (createdGuestToken) setGuestCartCookie(res, createdGuestToken);
-    return res;
+    if (!existing) {
+      return NextResponse.json({ cart: emptyHydratedCart() });
+    }
+    const cart = getHydratedCart(existing.cartId);
+    return NextResponse.json({ cart });
   } catch (err) {
     return handleApiError(err);
   }
