@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDbForTests, getDb } from "@/db";
-import { products, productVariants, stockMovements } from "@/db/schema";
+import { paymentMethods, products, productVariants, stockMovements } from "@/db/schema";
 import { seedDatabase } from "@/db/seed";
 import { processSignedPaymentWebhook } from "@/lib/adapters/payments";
 import { assertPermission, authenticateUser, registerUser } from "@/lib/domain/auth";
@@ -251,6 +251,17 @@ describe("DRIP 4 Commerce Core — Persistence, Inventory, Orders, Security & We
   });
 
   it("verifies signed payment webhooks, rejects forged signatures, and blocks duplicate replays", () => {
+    const db = getDb();
+    db.update(paymentMethods)
+      .set({
+        isEnabled: true,
+        accountDetails: "01700000001",
+        accountType: "payment",
+        instructions: "Send bKash payment and enter TrxID.",
+      })
+      .where(eq(paymentMethods.code, "manual_bkash"))
+      .run();
+
     const catalog = listPublishedProducts();
     const placed = placeOrder({
       items: [{ variantId: catalog[0].variants[0].id, quantity: 1 }],

@@ -1,32 +1,30 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import { CheckoutClient } from "@/components/checkout-client";
-import {
-  getStoreSettingsMap,
-  listAllCategories,
-  listPublishedProducts,
-} from "@/lib/domain/catalog-service";
-import { listPublishedFooterPages } from "@/lib/domain/cms-service";
+import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+
+export const metadata: Metadata = {
+  title: "Checkout",
+  description: "Complete your DRIP 4 order with Cash on Delivery or online payment in Bangladesh.",
+  robots: { index: false, follow: false },
+};
 
 async function CheckoutContent() {
   await connection();
-  const products = listPublishedProducts();
-  const categories = listAllCategories()
-    .filter((c) => c.isVisible)
-    .map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
-  const settings = getStoreSettingsMap();
-  const footerPages = listPublishedFooterPages();
+  const shell = getStorefrontShellData();
 
   return (
     <StoreShell
-      products={products}
-      categories={categories}
-      announcementBar={settings.announcement_bar}
-      storeName={settings.store_name}
-      contactEmail={settings.contact_email}
-      footerPages={footerPages}
-      themePreset={settings.theme_preset}
+      categories={shell.categories}
+      announcementBar={shell.settings.announcement_bar}
+      deliverySummary={shell.deliverySummary}
+      contact={shell.contact}
+      enabledPaymentNames={shell.enabledPaymentNames}
+      storeName={shell.settings.store_name}
+      footerPages={shell.footerPages}
+      themePreset={shell.settings.theme_preset}
     >
       <CheckoutClient />
     </StoreShell>

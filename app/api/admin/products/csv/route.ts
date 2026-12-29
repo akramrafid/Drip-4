@@ -8,6 +8,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const importSchema = z.object({
   csv: z.string().min(5, "Paste CSV content to import.").max(2_000_000),
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json(result);
   } catch (err) {
     return handleApiError(err);

@@ -12,6 +12,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const adjustSchema = z.object({
   variantId: z.string().min(1),
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ adjustment: result });
   } catch (err) {
     return handleApiError(err);

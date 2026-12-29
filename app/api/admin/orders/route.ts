@@ -23,11 +23,19 @@ const manualOrderSchema = z.object({
     )
     .min(1, "Add at least one item."),
   customerName: z.string().min(2).max(120),
-  customerEmail: z.string().email(),
+  customerEmail: z
+    .string()
+    .trim()
+    .max(180)
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Invalid email.")
+    .optional()
+    .default(""),
   customerPhone: z.string().min(7).max(30),
-  shippingZoneId: z.string().min(1),
+  shippingZoneId: z.string().optional().nullable(),
+  deliveryMode: z.enum(["delivery", "pickup"]).optional(),
   paymentMethodCode: z.string().min(1),
   paymentReference: z.string().max(120).optional().nullable(),
+  paymentSenderLast4: z.string().max(10).optional().nullable(),
   customerNote: z.string().max(500).optional().nullable(),
   shippingAddress: z.object({
     recipientName: z.string().min(2).max(120),
@@ -47,12 +55,25 @@ export async function GET(request: Request) {
     ensureSeededOnce();
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status")?.trim() || "all";
+    const queue = searchParams.get("queue")?.trim() || "all";
     const q = searchParams.get("q")?.trim().toLowerCase() || "";
 
     const db = getDb();
     let rows = db.select().from(orders).orderBy(desc(orders.createdAt)).all();
     if (status !== "all") {
       rows = rows.filter((o) => o.status === status);
+    }
+    if (queue === "payments_to_check") {
+      rows = rows.filter(
+        (o) =>
+          o.paymentStatus === "pending_verification" &&
+          o.status !== "cancelled" &&
+          o.status !== "refunded",
+      );
+    } else if (queue === "cod_waiting") {
+      rows = rows.filter((o) => o.paymentMethodCode === "cod" && o.status === "on_hold");
+    } else if (queue === "refund_needed") {
+      rows = rows.filter((o) => Boolean(o.needsRefundReview));
     }
     if (q) {
       rows = rows.filter((o) =>

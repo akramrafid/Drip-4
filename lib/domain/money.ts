@@ -28,6 +28,13 @@ export function formatMoneyMinor(minorAmount: number, symbol = "৳"): string {
 }
 
 /**
+ * GSM-7 safe Taka formatting for SMS messages ("Tk 1,850" instead of Unicode "৳1,850").
+ */
+export function formatTkMinor(minorAmount: number): string {
+  return formatMoneyMinor(minorAmount, "Tk ");
+}
+
+/**
  * Integer-safe basis-point calculation using half-up rounding.
  * Example: rateBps = 750 means 7.50%.
  */

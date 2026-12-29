@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import { cartItems, carts, products, productVariants } from "@/db/schema";
 import { ensureSeededOnce } from "./catalog-service";
@@ -20,6 +20,7 @@ export interface HydratedCartLine {
   quantity: number;
   stockQuantity: number;
   allowBackorder: boolean;
+  availableSizes: { variantId: string; size: string; inStock: boolean }[];
 }
 
 export interface HydratedCart {
@@ -29,6 +30,102 @@ export interface HydratedCart {
   itemCount: number;
   subtotalMinor: number;
   items: HydratedCartLine[];
+}
+
+export function emptyHydratedCart(): HydratedCart {
+  return {
+    cartId: "",
+    guestToken: null,
+    couponCode: null,
+    itemCount: 0,
+    subtotalMinor: 0,
+    items: [],
+  };
+}
+
+/**
+ * Looks up an existing cart WITHOUT creating a database row.
+ * Used by GET /api/cart so passive visitors do not pollute the carts table.
+ */
+export function getExistingCart(identity: {
+  userId?: string | null;
+  guestToken?: string | null;
+}): { cartId: string; guestToken: string | null } | null {
+  ensureSeededOnce();
+  const db = getDb();
+
+  if (identity.userId) {
+    const existing = db
+      .select({ id: carts.id, guestToken: carts.guestToken })
+      .from(carts)
+      .where(eq(carts.userId, identity.userId))
+      .get();
+    if (existing) {
+      return { cartId: existing.id, guestToken: existing.guestToken };
+    }
+  }
+
+  if (identity.guestToken) {
+    const existing = db
+      .select({ id: carts.id, guestToken: carts.guestToken })
+      .from(carts)
+      .where(eq(carts.guestToken, identity.guestToken))
+      .get();
+    if (existing) {
+      return { cartId: existing.id, guestToken: existing.guestToken };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Deletes empty guest carts older than 24h and abandoned guest carts older than `maxAgeDays`.
+ */
+export function cleanupStaleGuestCarts(options?: {
+  emptyMaxAgeHours?: number;
+  maxAgeDays?: number;
+  now?: Date;
+}): number {
+  const db = getDb();
+  const now = options?.now ?? new Date();
+  const emptyCutoff = new Date(
+    now.getTime() - (options?.emptyMaxAgeHours ?? 24) * 60 * 60 * 1000,
+  ).toISOString();
+  const oldCutoff = new Date(
+    now.getTime() - (options?.maxAgeDays ?? 30) * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  let deleted = 0;
+
+  // 1. Delete guest carts untouched for maxAgeDays
+  const expiredRes = db
+    .delete(carts)
+    .where(and(isNull(carts.userId), lt(carts.updatedAt, oldCutoff)))
+    .run();
+  deleted += expiredRes.changes;
+
+  // 2. Delete empty guest carts older than emptyMaxAgeHours
+  const oldGuestCarts = db
+    .select({ id: carts.id })
+    .from(carts)
+    .where(and(isNull(carts.userId), lt(carts.updatedAt, emptyCutoff)))
+    .all();
+
+  for (const row of oldGuestCarts) {
+    const hasItem = db
+      .select({ id: cartItems.id })
+      .from(cartItems)
+      .where(eq(cartItems.cartId, row.id))
+      .limit(1)
+      .get();
+    if (!hasItem) {
+      const res = db.delete(carts).where(eq(carts.id, row.id)).run();
+      deleted += res.changes;
+    }
+  }
+
+  return deleted;
 }
 
 export function getOrCreateCart(identity: {
@@ -116,6 +213,39 @@ export function getHydratedCart(cartId: string): HydratedCart {
     .where(eq(cartItems.cartId, cartId))
     .all();
 
+  const productIds = Array.from(new Set(rows.map((r) => r.productId)));
+  const siblingVariants =
+    productIds.length > 0
+      ? db
+          .select({
+            id: productVariants.id,
+            productId: productVariants.productId,
+            size: productVariants.size,
+            stockQuantity: productVariants.stockQuantity,
+            allowBackorder: productVariants.allowBackorder,
+            isActive: productVariants.isActive,
+          })
+          .from(productVariants)
+          .where(inArray(productVariants.productId, productIds))
+          .orderBy(asc(productVariants.createdAt))
+          .all()
+      : [];
+
+  const sizesByProduct = new Map<
+    string,
+    { variantId: string; size: string; inStock: boolean }[]
+  >();
+  for (const sv of siblingVariants) {
+    if (!sv.isActive) continue;
+    const arr = sizesByProduct.get(sv.productId) ?? [];
+    arr.push({
+      variantId: sv.id,
+      size: sv.size,
+      inStock: sv.stockQuantity > 0 || sv.allowBackorder,
+    });
+    sizesByProduct.set(sv.productId, arr);
+  }
+
   const now = new Date();
   const items: HydratedCartLine[] = [];
   for (const r of rows) {
@@ -145,6 +275,9 @@ export function getHydratedCart(cartId: string): HydratedCart {
       quantity: r.quantity,
       stockQuantity: r.stockQuantity,
       allowBackorder: r.allowBackorder,
+      availableSizes: sizesByProduct.get(r.productId) ?? [
+        { variantId: r.variantId, size: r.size, inStock: true },
+      ],
     });
   }
 

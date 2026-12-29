@@ -1,15 +1,26 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import { SiteFooter, type FooterPageLink } from "@/components/site-footer";
 import { SiteHeader, type HeaderAuthState, type HeaderCategory } from "@/components/site-header";
 import type { HydratedCart } from "@/lib/domain/cart-service";
 import type { HydratedProduct } from "@/lib/domain/catalog-service";
+import type {
+  StorefrontContactInfo,
+  StorefrontDeliverySummary,
+} from "@/lib/storefront/shell-data";
 
 interface StoreContextValue {
   cart: HydratedCart | null;
   refreshCart: () => Promise<void>;
   addToCart: (variantId: string, delta?: number) => Promise<void>;
+  updateCartQuantity: (variantId: string, delta: number) => Promise<void>;
+  removeCartVariant: (variantId: string) => Promise<void>;
+  swapCartVariant: (
+    oldVariantId: string,
+    newVariantId: string,
+    quantity: number,
+  ) => Promise<void>;
   openBag: () => void;
   auth: HeaderAuthState;
   refreshAuth: () => Promise<void>;
@@ -23,25 +34,29 @@ export function useStore() {
   return ctx;
 }
 
-export interface FooterPageLink {
-  id: string;
-  slug: string;
-  title: string;
-}
+export type { FooterPageLink };
 
 export function StoreShell({
   products,
   categories,
+  activeCategory = "all",
   announcementBar,
+  deliverySummary,
+  contact,
+  enabledPaymentNames = [],
   storeName = "DRIP 4",
-  contactEmail = "support@drip4.store",
+  contactEmail,
   footerPages = [],
   themePreset = "gallery",
   children,
 }: {
-  products: HydratedProduct[];
+  products?: HydratedProduct[];
   categories: HeaderCategory[];
+  activeCategory?: string;
   announcementBar?: string;
+  deliverySummary?: StorefrontDeliverySummary;
+  contact?: StorefrontContactInfo;
+  enabledPaymentNames?: string[];
   storeName?: string;
   contactEmail?: string;
   footerPages?: FooterPageLink[];
@@ -120,17 +135,59 @@ export function StoreShell({
     }
   }, []);
 
+  const swapCartVariant = React.useCallback(
+    async (oldVariantId: string, newVariantId: string, quantity: number) => {
+      if (oldVariantId === newVariantId) return;
+      await fetch("/api/cart", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId: oldVariantId, quantity: 0 }),
+      });
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId: newVariantId, delta: quantity }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCart(data.cart);
+      }
+    },
+    [],
+  );
+
   const ctxValue = React.useMemo<StoreContextValue>(
     () => ({
       cart,
       refreshCart,
       addToCart,
+      updateCartQuantity,
+      removeCartVariant,
+      swapCartVariant,
       openBag: () => setBagOpen(true),
       auth,
       refreshAuth,
     }),
-    [cart, refreshCart, addToCart, auth, refreshAuth],
+    [
+      cart,
+      refreshCart,
+      addToCart,
+      updateCartQuantity,
+      removeCartVariant,
+      swapCartVariant,
+      auth,
+      refreshAuth,
+    ],
   );
+
+  const effectiveContact: StorefrontContactInfo = contact ?? {
+    email: contactEmail ?? "",
+    phone: "",
+    whatsapp: "",
+    hours: "",
+    address: "",
+    social: { facebook: "", instagram: "", tiktok: "", youtube: "" },
+  };
 
   return (
     <StoreContext.Provider value={ctxValue}>
@@ -141,45 +198,25 @@ export function StoreShell({
         <SiteHeader
           products={products}
           categories={categories}
-          activeCategory="all"
+          activeCategory={activeCategory}
           cart={cart}
           bagOpen={bagOpen}
           onBagOpenChange={setBagOpen}
           onUpdateCartQuantity={updateCartQuantity}
           onRemoveCartVariant={removeCartVariant}
+          onSwapCartVariant={swapCartVariant}
           announcementBar={announcementBar}
+          deliverySummary={deliverySummary}
           auth={auth}
         />
         <main className="flex-1">{children}</main>
-        <footer className="border-t border-border/60 bg-background px-6 py-5 text-xs text-muted-foreground">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
-            <p className="font-medium text-foreground/80">
-              {storeName} · {contactEmail}
-            </p>
-            <div className="flex flex-wrap items-center gap-5">
-              <Link href="/" className="hover:text-foreground">
-                Rail Hero
-              </Link>
-              <Link href="/shop" className="hover:text-foreground">
-                Catalog
-              </Link>
-              <Link href="/orders/track" className="hover:text-foreground">
-                Track Order
-              </Link>
-              {footerPages.map((pg) => (
-                <Link key={pg.id} href={`/pages/${pg.slug}`} className="hover:text-foreground">
-                  {pg.title}
-                </Link>
-              ))}
-              <Link href="/account" className="hover:text-foreground">
-                Account
-              </Link>
-              <Link href="/admin" className="hover:text-foreground">
-                Store Admin
-              </Link>
-            </div>
-          </div>
-        </footer>
+        <SiteFooter
+          storeName={storeName}
+          categories={categories}
+          footerPages={footerPages}
+          contact={effectiveContact}
+          enabledPaymentNames={enabledPaymentNames}
+        />
       </div>
     </StoreContext.Provider>
   );

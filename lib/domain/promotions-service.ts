@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { getDb, getSqlite, type AppDb } from "@/db";
 import {
   couponRedemptions,
@@ -10,6 +10,7 @@ import {
   orders,
 } from "@/db/schema";
 import { ensureSeededOnce, getStoreSettingsMap } from "./catalog-service";
+import { parseDhakaBoundaryDate } from "./dates";
 import { isFeatureEnabled } from "./feature-flags";
 import { validateCouponEligibility } from "./pricing";
 
@@ -230,13 +231,23 @@ export function resolveCouponForCheckout(params: {
       ? db
           .select({ id: orders.id })
           .from(orders)
-          .where(eq(orders.customerEmail, normalizedEmail))
+          .where(
+            and(
+              eq(orders.customerEmail, normalizedEmail),
+              notInArray(orders.status, ["cancelled", "failed"]),
+            ),
+          )
           .limit(1)
           .get()
       : db
           .select({ id: orders.id })
           .from(orders)
-          .where(eq(orders.userId, params.userId!))
+          .where(
+            and(
+              eq(orders.userId, params.userId!),
+              notInArray(orders.status, ["cancelled", "failed"]),
+            ),
+          )
           .limit(1)
           .get();
     if (priorOrder) {
@@ -335,7 +346,8 @@ export function validateGiftCardForCheckout(code: string, now = new Date()) {
   if (!card || !card.isActive) {
     throw new PromotionError(`Gift card "${normalized}" is invalid or inactive.`, 400);
   }
-  if (card.expiresAt && new Date(card.expiresAt) < now) {
+  const expiresAt = parseDhakaBoundaryDate(card.expiresAt, "end");
+  if (expiresAt && expiresAt < now) {
     throw new PromotionError(`Gift card "${normalized}" has expired.`, 400);
   }
   if (card.currentBalanceMinor <= 0) {
@@ -383,6 +395,38 @@ export function deductGiftCardWithinTx(
     .run();
 }
 
+export function creditGiftCardWithinTx(
+  db: AppDb,
+  params: { giftCardCode: string; orderId: string; amountMinor: number; note: string },
+): boolean {
+  if (params.amountMinor <= 0) return false;
+  const normalized = params.giftCardCode.trim().toUpperCase();
+  const card = db.select().from(giftCards).where(eq(giftCards.code, normalized)).get();
+  if (!card) return false;
+  const now = new Date().toISOString();
+  const nextBal = card.currentBalanceMinor + params.amountMinor;
+  db.update(giftCards)
+    .set({
+      currentBalanceMinor: sql`${giftCards.currentBalanceMinor} + ${params.amountMinor}`,
+      updatedAt: now,
+    })
+    .where(eq(giftCards.id, card.id))
+    .run();
+
+  db.insert(giftCardTransactions)
+    .values({
+      id: crypto.randomUUID(),
+      giftCardId: card.id,
+      orderId: params.orderId,
+      deltaMinor: params.amountMinor,
+      balanceAfterMinor: nextBal,
+      note: params.note,
+      createdAt: now,
+    })
+    .run();
+  return true;
+}
+
 // --- Phase 3 Extension: Customer Loyalty Points ---
 
 export function getLoyaltyConfig() {
@@ -426,7 +470,13 @@ export function getUserLoyaltyBalance(userId: string): {
 
 export function applyLoyaltyDeltaWithinTx(
   db: AppDb,
-  params: { userId: string; orderId?: string | null; pointsDelta: number; reason: string },
+  params: {
+    userId: string;
+    orderId?: string | null;
+    pointsDelta: number;
+    reason: string;
+    allowClampToZero?: boolean;
+  },
 ) {
   if (!Number.isInteger(params.pointsDelta) || params.pointsDelta === 0) return 0;
   const sumRow = db
@@ -435,16 +485,23 @@ export function applyLoyaltyDeltaWithinTx(
     .where(eq(loyaltyLedger.userId, params.userId))
     .get();
   const current = Math.max(0, Number(sumRow?.total ?? 0));
-  const nextBalance = current + params.pointsDelta;
+  let effectiveDelta = params.pointsDelta;
+  let nextBalance = current + effectiveDelta;
   if (nextBalance < 0) {
-    throw new PromotionError(`Insufficient loyalty points (available: ${current}).`, 400);
+    if (params.allowClampToZero) {
+      effectiveDelta = -current;
+      nextBalance = 0;
+      if (effectiveDelta === 0) return 0;
+    } else {
+      throw new PromotionError(`Insufficient loyalty points (available: ${current}).`, 400);
+    }
   }
   db.insert(loyaltyLedger)
     .values({
       id: crypto.randomUUID(),
       userId: params.userId,
       orderId: params.orderId ?? null,
-      pointsDelta: params.pointsDelta,
+      pointsDelta: effectiveDelta,
       balanceAfter: nextBalance,
       reason: params.reason,
       createdAt: new Date().toISOString(),

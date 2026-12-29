@@ -12,6 +12,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const variantSchema = z.object({
   id: z.string().optional(),
@@ -53,6 +54,8 @@ const createProductSchema = z.object({
         url: z.string().min(1).max(500),
         alt: z.string().max(200),
         label: z.string().max(80).nullable().optional(),
+        width: z.number().int().min(1).max(10000).nullable().optional(),
+        height: z.number().int().min(1).max(10000).nullable().optional(),
       }),
     )
     .optional(),
@@ -89,6 +92,7 @@ export async function POST(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

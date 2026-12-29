@@ -13,6 +13,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const patchProductSchema = z.object({
   name: z.string().min(2).max(140).optional(),
@@ -42,6 +43,8 @@ const patchProductSchema = z.object({
         url: z.string().min(1).max(500),
         alt: z.string().max(200),
         label: z.string().max(80).nullable().optional(),
+        width: z.number().int().min(1).max(10000).nullable().optional(),
+        height: z.number().int().min(1).max(10000).nullable().optional(),
       }),
     )
     .optional(),
@@ -74,6 +77,7 @@ export async function GET(
     if (!product) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
+    revalidateCatalogCache();
     return NextResponse.json({ product });
   } catch (err) {
     return handleApiError(err);
@@ -110,6 +114,7 @@ export async function PATCH(
       effectivePriceMinor: product.effectivePriceMinor,
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ product });
   } catch (err) {
     return handleApiError(err);
@@ -128,21 +133,30 @@ export async function DELETE(
     if (!prev) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
-    deleteAdminProduct(id);
+    const { searchParams } = new URL(request.url);
+    const permanent = searchParams.get("mode") === "permanent";
+    const result = deleteAdminProduct(id, { permanent });
 
     recordAuditLog({
       actorUserId: actor.id,
       actorEmail: actor.email,
       actorRole: actor.role,
-      action: "product.deleted",
+      action: result.action === "deleted" ? "product.deleted" : "product.archived",
       entityType: "product",
       entityId: id,
-      summary: `Deleted product "${prev.name}"`,
+      summary:
+        result.action === "deleted"
+          ? `Permanently deleted draft product "${prev.name}"`
+          : `Archived product "${prev.name}"`,
       ipAddress: getClientIp(request),
     });
 
-    return NextResponse.json({ ok: true });
+    revalidateCatalogCache();
+    return NextResponse.json({ ok: true, action: result.action });
   } catch (err) {
+    if (err instanceof Error && (err.message.includes("draft") || err.message.includes("order history"))) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     return handleApiError(err);
   }
 }

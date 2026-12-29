@@ -55,6 +55,7 @@ export const RETURN_STATUSES = [
   "approved",
   "received",
   "refunded",
+  "exchanged",
   "rejected",
 ] as const;
 export type ReturnStatus = (typeof RETURN_STATUSES)[number];
@@ -74,6 +75,11 @@ export const users = sqliteTable(
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     totpSecret: text("totp_secret"),
     totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+    mustChangePassword: integer("must_change_password", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    failedLogins: integer("failed_logins").notNull().default(0),
+    lockedUntil: text("locked_until"),
     newsletterOptIn: integer("newsletter_opt_in", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
@@ -129,6 +135,12 @@ export const categories = sqliteTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     description: text("description"),
+    intro: text("intro"),
+    body: text("body"),
+    faqJson: text("faq_json"),
+    imageUrl: text("image_url"),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
     sortOrder: integer("sort_order").notNull().default(0),
     isVisible: integer("is_visible", { mode: "boolean" }).notNull().default(true),
     createdAt: text("created_at").notNull(),
@@ -163,6 +175,16 @@ export const products = sqliteTable(
     frontImage: text("front_image"),
     backImage: text("back_image"),
     sideImage: text("side_image"),
+    fabric: text("fabric"),
+    gsm: integer("gsm"),
+    care: text("care"),
+    fitNote: text("fit_note"),
+    madeIn: text("made_in"),
+    modelNote: text("model_note"),
+    faqJson: text("faq_json"),
+    styleGroup: text("style_group"),
+    sizeChartId: text("size_chart_id"),
+    videoUrl: text("video_url"),
     seoTitle: text("seo_title"),
     seoDescription: text("seo_description"),
     createdAt: text("created_at").notNull(),
@@ -185,6 +207,8 @@ export const productMedia = sqliteTable(
     alt: text("alt").notNull(),
     label: text("label"),
     kind: text("kind").notNull().default("lookbook"),
+    width: integer("width"),
+    height: integer("height"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
@@ -314,6 +338,7 @@ export const paymentMethods = sqliteTable(
     description: text("description").notNull(),
     instructions: text("instructions"),
     accountDetails: text("account_details"),
+    accountType: text("account_type"),
     requiresReference: integer("requires_reference", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -369,6 +394,15 @@ export const orders = sqliteTable(
     paymentMethodCode: text("payment_method_code").notNull(),
     paymentMethodName: text("payment_method_name").notNull(),
     paymentReference: text("payment_reference"),
+    paymentSenderLast4: text("payment_sender_last4"),
+    accessKeyHash: text("access_key_hash"),
+    codConfirmedAt: text("cod_confirmed_at"),
+    codConfirmedBy: text("cod_confirmed_by"),
+    codOtpHash: text("cod_otp_hash"),
+    codOtpExpiresAt: text("cod_otp_expires_at"),
+    needsRefundReview: integer("needs_refund_review", { mode: "boolean" })
+      .notNull()
+      .default(false),
     shippingZoneId: text("shipping_zone_id"),
     shippingMethodName: text("shipping_method_name").notNull(),
     shippingAddressJson: text("shipping_address_json").notNull(),
@@ -379,12 +413,19 @@ export const orders = sqliteTable(
     taxMinor: integer("tax_minor").notNull().default(0),
     giftCardCode: text("gift_card_code"),
     giftCardMinor: integer("gift_card_minor").notNull().default(0),
+    giftCardRefundedMinor: integer("gift_card_refunded_minor").notNull().default(0),
     loyaltyPointsRedeemed: integer("loyalty_points_redeemed").notNull().default(0),
     loyaltyDiscountMinor: integer("loyalty_discount_minor").notNull().default(0),
+    loyaltyPointsPending: integer("loyalty_points_pending").notNull().default(0),
+    loyaltyPointsAwardedAt: text("loyalty_points_awarded_at"),
+    benefitsReversedAt: text("benefits_reversed_at"),
+    deliveredAt: text("delivered_at"),
+    exchangeOfOrderId: text("exchange_of_order_id"),
     refundedMinor: integer("refunded_minor").notNull().default(0),
     totalMinor: integer("total_minor").notNull(),
     couponCode: text("coupon_code"),
     customerNote: text("customer_note"),
+    termsAcceptedAt: text("terms_accepted_at"),
     restockedAt: text("restocked_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
@@ -392,6 +433,7 @@ export const orders = sqliteTable(
   (table) => [
     uniqueIndex("orders_order_number_unique").on(table.orderNumber),
     uniqueIndex("orders_idempotency_key_unique").on(table.idempotencyKey),
+    uniqueIndex("orders_payment_ref_unique").on(table.paymentMethodCode, table.paymentReference),
     index("orders_user_id_idx").on(table.userId),
     index("orders_status_idx").on(table.status),
   ],
@@ -472,6 +514,7 @@ export const shipments = sqliteTable(
     trackingNumber: text("tracking_number").notNull(),
     trackingUrl: text("tracking_url"),
     status: text("status").notNull().default("dispatched"),
+    needsChecking: integer("needs_checking", { mode: "boolean" }).notNull().default(false),
     dispatchedAt: text("dispatched_at"),
     deliveredAt: text("delivered_at"),
     note: text("note"),
@@ -557,6 +600,9 @@ export const refunds = sqliteTable(
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
     amountMinor: integer("amount_minor").notNull(),
+    cashAmountMinor: integer("cash_amount_minor").notNull().default(0),
+    giftCardAmountMinor: integer("gift_card_amount_minor").notNull().default(0),
+    giftCardCode: text("gift_card_code"),
     reason: text("reason").notNull(),
     provider: text("provider").notNull(),
     providerRefundId: text("provider_refund_id"),
@@ -583,6 +629,8 @@ export const returnRequests = sqliteTable(
     itemsJson: text("items_json").notNull().default("[]"),
     resolutionNote: text("resolution_note"),
     refundAmountMinor: integer("refund_amount_minor").notNull().default(0),
+    restockedAt: text("restocked_at"),
+    exchangeOrderId: text("exchange_order_id"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -678,6 +726,7 @@ export const notificationLogs = sqliteTable(
     recipient: text("recipient").notNull(),
     subject: text("subject").notNull(),
     bodyPreview: text("body_preview").notNull(),
+    variablesJson: text("variables_json"),
     provider: text("provider").notNull(),
     status: text("status")
       .$type<"queued" | "sent" | "logged_local" | "failed">()
@@ -685,6 +734,7 @@ export const notificationLogs = sqliteTable(
       .default("queued"),
     errorMessage: text("error_message"),
     attempts: integer("attempts").notNull().default(1),
+    nextRetryAt: text("next_retry_at"),
     referenceType: text("reference_type"),
     referenceId: text("reference_id"),
     createdAt: text("created_at").notNull(),
@@ -815,4 +865,111 @@ export const loyaltyLedger = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("loyalty_ledger_user_idx").on(table.userId)],
+);
+
+export const rateLimits = sqliteTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(0),
+    resetAt: integer("reset_at").notNull(),
+  },
+  (table) => [index("rate_limits_reset_at_idx").on(table.resetAt)],
+);
+
+export const blockedPhones = sqliteTable("blocked_phones", {
+  phone: text("phone").primaryKey(),
+  reason: text("reason").notNull(),
+  blockedByUserId: text("blocked_by_user_id"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const paymentSessions = sqliteTable(
+  "payment_sessions",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    tranId: text("tran_id").notNull(),
+    sessionKey: text("session_key"),
+    gatewayUrl: text("gateway_url"),
+    amountMinor: integer("amount_minor").notNull(),
+    status: text("status").notNull().default("initiated"),
+    valId: text("val_id"),
+    riskLevel: integer("risk_level"),
+    rawSummaryJson: text("raw_summary_json"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("payment_sessions_tran_id_unique").on(table.tranId),
+    index("payment_sessions_order_id_idx").on(table.orderId),
+  ],
+);
+
+export const sizeCharts = sqliteTable("size_charts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  unitNote: text("unit_note"),
+  rowsJson: text("rows_json").notNull().default("[]"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const stockAlerts = sqliteTable(
+  "stock_alerts",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+    contact: text("contact").notNull(),
+    channel: text("channel").$type<"sms" | "email">().notNull().default("sms"),
+    notifiedAt: text("notified_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("stock_alerts_variant_idx").on(table.variantId)],
+);
+
+export const redirects = sqliteTable(
+  "redirects",
+  {
+    id: text("id").primaryKey(),
+    fromPath: text("from_path").notNull(),
+    toPath: text("to_path").notNull(),
+    statusCode: integer("status_code").notNull().default(308),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("redirects_from_path_unique").on(table.fromPath)],
+);
+
+export const posts = sqliteTable(
+  "posts",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    excerpt: text("excerpt"),
+    contentMarkdown: text("content_markdown").notNull(),
+    coverImage: text("cover_image"),
+    coverAlt: text("cover_alt"),
+    authorName: text("author_name").notNull().default("DRIP 4 Studio"),
+    categorySlug: text("category_slug"),
+    relatedProductSlugsJson: text("related_product_slugs_json").notNull().default("[]"),
+    status: text("status").$type<"draft" | "published">().notNull().default("draft"),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    publishedAt: text("published_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("posts_slug_unique").on(table.slug),
+    index("posts_status_published_idx").on(table.status, table.publishedAt),
+  ],
 );

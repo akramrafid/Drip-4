@@ -3,6 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import { orderEvents, orders, paymentAttempts, paymentMethods } from "@/db/schema";
 import { redactSensitiveData } from "@/lib/domain/audit";
+import {
+  maybeAwardOrderLoyaltyPointsWithinTx,
+  restoreOrderStockWithinTx,
+  reverseOrderBenefitsWithinTx,
+} from "@/lib/domain/order-benefits";
+import { isManualPaymentMethodReady } from "@/lib/domain/payments-config";
 
 export interface PaymentInitiationResult {
   initialOrderStatus: "pending_payment" | "processing" | "on_hold";
@@ -31,11 +37,14 @@ export function getPaymentGatewayReadiness() {
     },
     bkashTokenized: {
       configured: Boolean(
-        process.env.BKASH_APP_KEY?.trim() && process.env.BKASH_APP_SECRET?.trim(),
+        process.env.BKASH_APP_KEY?.trim() &&
+          process.env.BKASH_APP_SECRET?.trim() &&
+          process.env.BKASH_USERNAME?.trim() &&
+          process.env.BKASH_PASSWORD?.trim(),
       ),
     },
     nagadCheckout: {
-      configured: Boolean(process.env.NAGAD_MERCHANT_ID?.trim()),
+      configured: false, // Automatic Nagad API is not built yet; use Manual Nagad after setting account details.
     },
   };
 }
@@ -43,6 +52,7 @@ export function getPaymentGatewayReadiness() {
 export function resolvePaymentInitiation(params: {
   methodCode: string;
   paymentReference?: string | null;
+  codRequiresConfirmation?: boolean;
 }): PaymentInitiationResult {
   const db = getDb();
   const method = db
@@ -55,9 +65,17 @@ export function resolvePaymentInitiation(params: {
     throw new PaymentError("Selected payment method is unavailable.", 400);
   }
 
+  if (!isManualPaymentMethodReady(method)) {
+    throw new PaymentError(
+      `${method.name} is not ready for checkout yet. Please choose another payment method.`,
+      400,
+    );
+  }
+
   if (method.code === "cod") {
     return {
-      initialOrderStatus: "processing",
+      // Task 3.7: New COD orders start as Waiting ("on_hold") when confirmation is active
+      initialOrderStatus: params.codRequiresConfirmation === false ? "processing" : "on_hold",
       initialPaymentStatus: "unpaid",
       attemptStatus: "pending",
       instructions: method.instructions,
@@ -139,10 +157,7 @@ export function processSignedPaymentWebhook(params: {
   signatureHeader: string | null | undefined;
   secretOverride?: string;
 }): { processed: boolean; duplicate: boolean; orderId: string; orderStatus: string } {
-  const secret =
-    params.secretOverride ??
-    process.env.SSLCOMMERZ_WEBHOOK_SECRET ??
-    process.env.AUTH_SECRET;
+  const secret = params.secretOverride ?? process.env.SSLCOMMERZ_WEBHOOK_SECRET;
 
   if (!verifyWebhookSignature(params.rawBody, params.signatureHeader, secret)) {
     throw new PaymentError("Invalid webhook signature.", 401);
@@ -234,20 +249,43 @@ export function processSignedPaymentWebhook(params: {
     } else if (parsed.status === "failed" && order.paymentStatus !== "paid") {
       nextPaymentStatus = "failed";
       nextOrderStatus = "failed";
+      // Task 2.7 & 2.1: Restore stock and reverse benefits idempotently on failed online payment
+      restoreOrderStockWithinTx(db, {
+        orderId: order.id,
+        reason: "order_failed_restock",
+        actorUserId: null,
+        note: `Payment failed via ${params.provider} for ${order.orderNumber}`,
+      });
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: order.id,
+        reason: "payment_failed",
+        actorUserId: null,
+      });
     } else if (parsed.status === "refunded") {
       nextPaymentStatus = "refunded";
       nextOrderStatus = "refunded";
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: order.id,
+        reason: "webhook_refund",
+        actorUserId: null,
+      });
     }
 
     db.update(orders)
       .set({
         status: nextOrderStatus,
         paymentStatus: nextPaymentStatus,
+        ...(nextOrderStatus === "failed" ? { fulfillmentStatus: "cancelled" as const } : {}),
         paymentReference: parsed.transactionRef ?? order.paymentReference,
         updatedAt: now,
       })
       .where(eq(orders.id, order.id))
       .run();
+
+    // Task 2.2: If already delivered and payment just succeeded, grant pending loyalty points
+    if (nextPaymentStatus === "paid") {
+      maybeAwardOrderLoyaltyPointsWithinTx(db, order.id);
+    }
 
     db.insert(orderEvents)
       .values({

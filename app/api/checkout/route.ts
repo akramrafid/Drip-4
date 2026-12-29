@@ -1,7 +1,9 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
+import { initiateSslcommerzSession } from "@/lib/adapters/payments/sslcommerz";
 import { checkRateLimit } from "@/lib/domain/auth";
 import { getHydratedCart, getOrCreateCart } from "@/lib/domain/cart-service";
+import { getStoreSettingsMap } from "@/lib/domain/catalog-service";
 import { getFeatureFlagsMap } from "@/lib/domain/feature-flags";
 import {
   getActiveShippingZones,
@@ -17,22 +19,32 @@ import {
   getGuestCartToken,
   handleApiError,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
+
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .max(180)
+  .refine((val) => val === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), {
+    message: "Enter a valid email address or leave it blank.",
+  });
 
 const checkoutSchema = z.object({
   customerName: z.string().min(2, "Enter your full name.").max(120),
-  customerEmail: z.string().email("Enter a valid email address."),
+  customerEmail: optionalEmailSchema.optional().default(""),
   customerPhone: z.string().min(7, "Enter a valid phone number.").max(30),
-  shippingZoneId: z.string().min(1, "Select a shipping method."),
+  shippingZoneId: z.string().optional().nullable(),
+  deliveryMode: z.enum(["delivery", "pickup"]).optional().default("delivery"),
   paymentMethodCode: z.string().min(1, "Select a payment method."),
   paymentReference: z.string().max(120).optional().nullable(),
+  paymentSenderLast4: z.string().max(10).optional().nullable(),
   couponCode: z.string().max(40).optional().nullable(),
   giftCardCode: z.string().max(40).optional().nullable(),
   loyaltyPointsToRedeem: z.number().int().min(0).max(1_000_000).optional().nullable(),
   customerNote: z.string().max(500).optional().nullable(),
   idempotencyKey: z.string().min(8).max(120).optional().nullable(),
-  acceptTerms: z.literal(true, {
-    message: "Please accept the store terms before placing your order.",
-  }),
+  expectedTotalMinor: z.number().int().min(0).optional().nullable(),
+  acceptTerms: z.boolean().optional().default(true),
   shippingAddress: z.object({
     recipientName: z.string().min(2).max(120),
     phone: z.string().min(7).max(30),
@@ -51,6 +63,7 @@ export async function GET() {
     const tax = getTaxConfig();
     const paymentMethods = getEnabledPaymentMethods();
     const featureFlags = getFeatureFlagsMap();
+    const storeSettings = getStoreSettingsMap();
     const user = await getCurrentUser();
     const loyalty = user ? getUserLoyaltyBalance(user.id) : null;
     return NextResponse.json({
@@ -58,6 +71,8 @@ export async function GET() {
       tax,
       paymentMethods,
       featureFlags,
+      supportPhone: storeSettings.support_phone || "",
+      whatsappNumber: storeSettings.whatsapp_number || "",
       loyalty: loyalty
         ? {
             balance: loyalty.balance,
@@ -102,22 +117,48 @@ export async function POST(request: Request) {
       customerEmail: body.customerEmail,
       customerPhone: body.customerPhone,
       shippingZoneId: body.shippingZoneId,
+      deliveryMode: body.deliveryMode,
       shippingAddress: body.shippingAddress,
       paymentMethodCode: body.paymentMethodCode,
       paymentReference: body.paymentReference,
+      paymentSenderLast4: body.paymentSenderLast4,
       couponCode: body.couponCode,
       giftCardCode: body.giftCardCode,
       loyaltyPointsToRedeem: body.loyaltyPointsToRedeem,
       reservationSessionKey: user?.id ?? guestToken ?? cartId,
       customerNote: body.customerNote,
       idempotencyKey: body.idempotencyKey,
+      expectedTotalMinor: body.expectedTotalMinor,
       userId: user?.id ?? null,
       clearCartId: cartId,
       actorUserId: user?.id ?? null,
     });
 
+    revalidateCatalogCache();
+
+    let redirectUrl: string | null = null;
+    if (
+      !result.deduplicated &&
+      result.order.paymentMethodCode === "sslcommerz" &&
+      result.order.totalMinor > 0
+    ) {
+      const siteUrl =
+        process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+      const session = await initiateSslcommerzSession({
+        orderId: result.order.id,
+        siteUrl,
+        accessKey: result.accessKey,
+      });
+      redirectUrl = session.gatewayUrl;
+    }
+
     return NextResponse.json(
-      { order: result.order, deduplicated: result.deduplicated },
+      {
+        order: result.order,
+        deduplicated: result.deduplicated,
+        accessKey: result.accessKey,
+        redirectUrl,
+      },
       { status: result.deduplicated ? 200 : 201 },
     );
   } catch (err) {

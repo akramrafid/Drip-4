@@ -5,6 +5,7 @@ import {
   ORDER_STATUSES,
   PAYMENT_STATUSES,
 } from "@/db/schema";
+import { getPhoneOrderHistory } from "@/lib/domain/cod-service";
 import { getOrderDetailById, updateOrderAdmin } from "@/lib/domain/orders-service";
 import { hasPermission } from "@/lib/domain/rbac";
 import {
@@ -42,7 +43,8 @@ export async function GET(
     if (!order) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
-    return NextResponse.json({ order });
+    const phoneHistory = getPhoneOrderHistory(order.customerPhone);
+    return NextResponse.json({ order, phoneHistory });
   } catch (err) {
     return handleApiError(err);
   }

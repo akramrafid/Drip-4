@@ -32,10 +32,25 @@ export async function POST(
       actor: { id: actor.id, email: actor.email, role: actor.role },
     });
 
+    if (result.simulated) {
+      return NextResponse.json(
+        {
+          simulated: true,
+          dispatchMode: result.dispatchMode,
+          preview: result.preview,
+          shipment: null,
+          order: getOrderDetailById(id),
+        },
+        { status: 200 },
+      );
+    }
+
     return NextResponse.json(
       {
+        simulated: false,
         shipment: result.shipment,
         dispatchMode: result.dispatchMode,
+        needsChecking: result.needsChecking,
         order: getOrderDetailById(id),
       },
       { status: 201 },

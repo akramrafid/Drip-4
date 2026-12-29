@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/domain/auth";
 import { getHydratedCart, getOrCreateCart } from "@/lib/domain/cart-service";
 import { getStoreSettingsMap } from "@/lib/domain/catalog-service";
 import { isFeatureEnabled } from "@/lib/domain/feature-flags";
 import { reserveStockForSession } from "@/lib/domain/inventory";
 import {
   assertSameOrigin,
+  getClientIp,
   getCurrentUser,
   getGuestCartToken,
   handleApiError,
@@ -14,6 +16,14 @@ import {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`checkout_reserve:${ip}`, 20, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many checkout reservations. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 },
+      );
+    }
     if (!isFeatureEnabled("checkout_reservations_enabled", true)) {
       return NextResponse.json({ reserved: false, disabled: true });
     }

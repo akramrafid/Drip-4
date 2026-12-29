@@ -9,6 +9,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const patchSchema = z.object({
   id: z.string().min(1),
@@ -48,6 +49,7 @@ export async function PATCH(request: Request) {
       summary: `Moderated review by ${review.authorName} -> ${review.status}`,
       ipAddress: getClientIp(request),
     });
+    revalidateCatalogCache();
     return NextResponse.json({ review });
   } catch (err) {
     return handleApiError(err);

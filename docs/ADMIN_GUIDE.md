@@ -2,11 +2,13 @@
 
 Operate your entire DRIP 4 e-commerce store day to day from **`/admin`** without editing code.
 
-## 1. Signing In & Optional Two-Factor Authentication (TOTP MFA)
-- Open `/admin` and sign in with your owner credentials:
-  - Default seeded owner email: `admin@drip4.store`
-  - Default seeded password: `ChangeMe123!` (change before launch via **Staff & Audit** or password reset).
-- **Enable 2FA / TOTP MFA**: Visit `/account` → **Security & Privacy** → **Set up TOTP MFA** to link Google Authenticator, 1Password, or Authy. Once enabled, `/admin` will require a 6-digit authenticator code on sign-in.
+## 1. Signing In & Two-Factor Authentication (TOTP MFA)
+- Create your initial owner account from the server terminal using:
+  ```bash
+  npm run admin:create -- --email your-owner@yourdomain.com --password "your-12-plus-char-password"
+  ```
+- Open `/admin` and sign in with those credentials. On first login you will be prompted to set a personal password.
+- **Two-Factor Authentication (TOTP MFA)**: Required for `owner` and `admin` accounts in production. Link Google Authenticator, 1Password, or Authy when prompted or from `/account` → **Security & Privacy**.
 
 ## 2. Products, Variants, Scheduled Sales & Bulk CSV (`Products & CSV`)
 - Create or edit products with Regular Price, Sale Price, **Scheduled Sale Start / End** dates, **SEO Meta Title & Description**, **Show on homepage rail** toggle, cutouts (`Front/Back/Side`), Lookbook photos, and per-size SKUs/stock.

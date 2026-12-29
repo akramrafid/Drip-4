@@ -17,10 +17,12 @@ interface ShippingZoneDraft {
   id?: string;
   code: string;
   name: string;
+  areasText: string;
   methodType: "flat_rate" | "local_pickup";
   rateBdt: string;
   freeThresholdBdt: string;
   estimatedDays: string;
+  instructions: string;
   isActive: boolean;
 }
 
@@ -31,6 +33,7 @@ interface PaymentMethodDraft {
   description: string;
   instructions: string;
   accountDetails: string;
+  accountType: "" | "payment" | "send_money" | "bank";
   requiresReference: boolean;
   isEnabled: boolean;
   sandboxMode: boolean;
@@ -67,10 +70,12 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
       id: string;
       code: string;
       name: string;
+      areas?: string[];
       methodType: "flat_rate" | "local_pickup";
       rateMinor: number;
       freeShippingThresholdMinor: number | null;
       estimatedDays: string;
+      instructions?: string | null;
       isActive: boolean;
     }[];
     setZones(
@@ -78,6 +83,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
         id: z.id,
         code: z.code,
         name: z.name,
+        areasText: Array.isArray(z.areas) ? z.areas.join(", ") : "",
         methodType: z.methodType,
         rateBdt: String(z.rateMinor / 100),
         freeThresholdBdt:
@@ -85,6 +91,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
             ? String(z.freeShippingThresholdMinor / 100)
             : "",
         estimatedDays: z.estimatedDays,
+        instructions: z.instructions ?? "",
         isActive: z.isActive,
       })),
     );
@@ -95,6 +102,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
       description: string;
       instructions: string | null;
       accountDetails: string | null;
+      accountType?: "payment" | "send_money" | "bank" | null;
       requiresReference: boolean;
       isEnabled: boolean;
       sandboxMode: boolean;
@@ -107,6 +115,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
         description: pm.description,
         instructions: pm.instructions ?? "",
         accountDetails: pm.accountDetails ?? "",
+        accountType: pm.accountType ?? "",
         requiresReference: pm.requiresReference,
         isEnabled: pm.isEnabled,
         sandboxMode: pm.sandboxMode,
@@ -159,12 +168,17 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
             id: z.id,
             code: z.code,
             name: z.name,
+            areas: z.areasText
+              .split(",")
+              .map((a) => a.trim())
+              .filter(Boolean),
             methodType: z.methodType,
             rateMinor: Math.round(Number(z.rateBdt || 0) * 100),
             freeShippingThresholdMinor: z.freeThresholdBdt.trim()
               ? Math.round(Number(z.freeThresholdBdt) * 100)
               : null,
             estimatedDays: z.estimatedDays,
+            instructions: z.instructions.trim() || null,
             isActive: z.isActive,
             sortOrder: idx + 1,
           })),
@@ -174,6 +188,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
             description: p.description,
             instructions: p.instructions || null,
             accountDetails: p.accountDetails || null,
+            accountType: p.accountType || null,
             requiresReference: p.requiresReference,
             isEnabled: p.isEnabled,
             sandboxMode: p.sandboxMode,
@@ -314,6 +329,66 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
               className={`${adminInputClass} h-10 text-sm tabular-nums`}
             />
           </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            Unpaid Online Order Auto-Cancel (Minutes)
+            <input
+              disabled={!canWrite}
+              type="number"
+              min="5"
+              max="1440"
+              value={store.unpaid_order_expiry_minutes ?? "30"}
+              onChange={(e) =>
+                setStore((s) => ({ ...s, unpaid_order_expiry_minutes: e.target.value }))
+              }
+              className={`${adminInputClass} h-10 text-sm tabular-nums`}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            Support Phone (shown to blocked / help shoppers)
+            <input
+              disabled={!canWrite}
+              value={store.support_phone ?? ""}
+              onChange={(e) => setStore((s) => ({ ...s, support_phone: e.target.value }))}
+              placeholder="e.g. 017XXXXXXXX"
+              className={`${adminInputClass} h-10 text-sm`}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            WhatsApp Number (optional)
+            <input
+              disabled={!canWrite}
+              value={store.whatsapp_number ?? ""}
+              onChange={(e) => setStore((s) => ({ ...s, whatsapp_number: e.target.value }))}
+              placeholder="e.g. 88017XXXXXXXX"
+              className={`${adminInputClass} h-10 text-sm`}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            COD Confirmation Mode
+            <select
+              disabled={!canWrite}
+              value={store.cod_confirmation_mode ?? "all"}
+              onChange={(e) => setStore((s) => ({ ...s, cod_confirmation_mode: e.target.value }))}
+              className={`${adminSelectClass} h-10 text-sm`}
+            >
+              <option value="all">Require confirmation on all COD orders</option>
+              <option value="first_only">First-time phone numbers only</option>
+              <option value="above_amount">Orders above threshold amount</option>
+              <option value="off">Off (confirm automatically)</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+            Max Open COD Orders per Phone
+            <input
+              disabled={!canWrite}
+              type="number"
+              min="1"
+              max="20"
+              value={store.cod_max_open_orders ?? "3"}
+              onChange={(e) => setStore((s) => ({ ...s, cod_max_open_orders: e.target.value }))}
+              className={`${adminInputClass} h-10 text-sm tabular-nums`}
+            />
+          </label>
         </div>
       </section>
 
@@ -330,10 +405,12 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                   {
                     code: `zone_${Date.now().toString(36)}`,
                     name: "Express Delivery",
+                    areasText: "Dhaka",
                     methodType: "flat_rate",
                     rateBdt: "120",
                     freeThresholdBdt: "",
                     estimatedDays: "Same day",
+                    instructions: "",
                     isActive: true,
                   },
                 ])
@@ -427,6 +504,38 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                   className="accent-foreground"
                 />
                 Enabled
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-muted-foreground sm:col-span-3">
+                Delivery Areas (comma-separated)
+                <input
+                  disabled={!canWrite}
+                  value={z.areasText}
+                  onChange={(e) =>
+                    setZones((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, areasText: e.target.value } : row,
+                      ),
+                    )
+                  }
+                  placeholder="Dhaka, Dhanmondi, Gulshan, Banani…"
+                  className={adminInputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-muted-foreground sm:col-span-3">
+                Delivery Instructions
+                <input
+                  disabled={!canWrite}
+                  value={z.instructions}
+                  onChange={(e) =>
+                    setZones((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, instructions: e.target.value } : row,
+                      ),
+                    )
+                  }
+                  placeholder="Shown to shoppers when selecting this zone"
+                  className={adminInputClass}
+                />
               </label>
             </div>
           ))}
@@ -532,9 +641,9 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                   Enabled at checkout
                 </label>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
-                  Account / Merchant Number shown at checkout
+                  Account / Merchant Number
                   <input
                     disabled={!canWrite}
                     value={pm.accountDetails}
@@ -545,10 +654,39 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
                         ),
                       )
                     }
-                    placeholder="e.g. bKash Merchant: 017XX-XXXXXX"
+                    placeholder="e.g. 01712345678"
                     className={adminInputClass}
                   />
                 </label>
+                {(pm.code === "manual_bkash" ||
+                  pm.code === "manual_nagad" ||
+                  pm.code === "manual_bank") && (
+                  <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                    Account Type
+                    <select
+                      disabled={!canWrite}
+                      value={pm.accountType}
+                      onChange={(e) =>
+                        setPayments((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  accountType: e.target.value as PaymentMethodDraft["accountType"],
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                      className={adminSelectClass}
+                    >
+                      <option value="">Select type…</option>
+                      <option value="payment">Payment (Merchant)</option>
+                      <option value="send_money">Send Money (Personal)</option>
+                      <option value="bank">Bank Transfer</option>
+                    </select>
+                  </label>
+                )}
                 <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
                   Customer Instructions
                   <input

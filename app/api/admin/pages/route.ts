@@ -13,6 +13,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const createSchema = z.object({
   title: z.string().min(2).max(120),
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
       summary: `Created CMS page "${page.title}" (/pages/${page.slug})`,
       ipAddress: getClientIp(request),
     });
+    revalidateCatalogCache();
     return NextResponse.json({ page }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
@@ -82,6 +84,7 @@ export async function PATCH(request: Request) {
       summary: `Updated CMS page "${page.title}" (${page.status})`,
       ipAddress: getClientIp(request),
     });
+    revalidateCatalogCache();
     return NextResponse.json({ page });
   } catch (err) {
     return handleApiError(err);
@@ -104,6 +107,7 @@ export async function DELETE(request: Request) {
       summary: `Deleted CMS page ${id}`,
       ipAddress: getClientIp(request),
     });
+    revalidateCatalogCache();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleApiError(err);

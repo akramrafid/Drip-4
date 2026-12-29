@@ -35,8 +35,8 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     color: "#141415",
     tag: "৳999",
     description:
-      "Heavyweight boxy black full sleeve with white gothic Adrenaline calligraphy printed down both sleeves.",
-    details: ["৳999", "Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
+      "Boxy black full sleeve tee with white Adrenaline calligraphy printed down both arms. Easy to wear alone or layered under a hoodie.",
+    details: ["Boxy fit", "Adrenaline sleeve print", "Full sleeve", "Sizes S to XL"],
     image: "/garments/black-full-sleeve/front.webp",
     backImage: "/garments/black-full-sleeve/back.webp",
     sideImage: "/garments/black-full-sleeve/side.webp",
@@ -61,11 +61,6 @@ export const DRIP4_CATALOG: StoreGarment[] = [
         alt: "Black Adrenaline full sleeve side angle",
         label: "Side angle",
       },
-      {
-        src: "/lookbook/adrenaline-duo-hanger.jpeg",
-        alt: "Black and White Adrenaline full sleeves on hangers",
-        label: "Black & White duo",
-      },
     ],
   },
   {
@@ -79,8 +74,8 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     color: "#EFE9DB",
     tag: "৳999",
     description:
-      "Heavyweight boxy off-white full sleeve finished with black gothic Adrenaline calligraphy along both sleeves.",
-    details: ["৳999", "Boxy fit", "Adrenaline sleeve print", "Full sleeve"],
+      "Boxy off-white full sleeve tee finished with black Adrenaline calligraphy along both arms. Wear it on its own or layered.",
+    details: ["Boxy fit", "Adrenaline sleeve print", "Full sleeve", "Sizes S to XL"],
     image: "/garments/white-full-sleeve/front.webp",
     backImage: "/garments/white-full-sleeve/back.webp",
     sideImage: "/garments/white-full-sleeve/side.webp",
@@ -105,11 +100,6 @@ export const DRIP4_CATALOG: StoreGarment[] = [
         alt: "White Adrenaline full sleeve side script detail",
         label: "Sleeve script",
       },
-      {
-        src: "/lookbook/adrenaline-duo-hanger.jpeg",
-        alt: "Black and White Adrenaline full sleeves on hangers",
-        label: "Black & White duo",
-      },
     ],
   },
   {
@@ -123,8 +113,13 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     color: "#5B443A",
     tag: "৳1,700",
     description:
-      "Structured heavyweight chocolate fleece hoodie with rolled raw-edge hem, wide cuffs, and a tonal stitched 4 on the back.",
-    details: ["৳1,700", "Heavyweight fleece", "Raw hem & cuffs", "Stitched back 4"],
+      "A heavy chocolate fleece hoodie with a big 4 stitched on the back in the same colour, finished with a raw rolled hem and wide cuffs.",
+    details: [
+      "Heavyweight fleece with a structured shape",
+      "Raw, rolled hem and wide cuffs",
+      "Tone-on-tone 4 stitched on the back",
+      "Sizes S to XL",
+    ],
     image: "/garments/chocolate-hoodie/front.webp",
     backImage: "/garments/chocolate-hoodie/back.webp",
     sideImage: "/garments/chocolate-hoodie/side.webp",
@@ -133,11 +128,6 @@ export const DRIP4_CATALOG: StoreGarment[] = [
         src: "/lookbook/chocolate-hoodie-back.jpeg",
         alt: "Chocolate hoodie back showing raised stitched 4",
         label: "Back 4 applique",
-      },
-      {
-        src: "/lookbook/chocolate-hoodie-side.jpeg",
-        alt: "Chocolate hoodie side profile with structured hood",
-        label: "Side profile",
       },
       {
         src: "/lookbook/chocolate-hoodie-front-light.jpeg",
@@ -162,8 +152,8 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     color: "#121213",
     tag: "৳999",
     description:
-      "Jet-black pullover hoodie with crimson-red shoulder panels and a bold dripping Bredrin chest print.",
-    details: ["৳999", "Red shoulder panels", "Kangaroo pocket", "Bredrin chest print"],
+      "Black pullover hoodie with bold red shoulder panels, a front kangaroo pocket, and a Bredrin chest print.",
+    details: ["Red shoulder panels", "Front kangaroo pocket", "Bredrin chest print", "Sizes S to XL"],
     image: "/garments/bredrin-black-hoodie/front.webp",
     backImage: "/garments/bredrin-black-hoodie/back.webp",
     sideImage: "/garments/bredrin-black-hoodie/side.webp",
@@ -177,11 +167,6 @@ export const DRIP4_CATALOG: StoreGarment[] = [
         src: "/lookbook/bredrin-hoodie-back.jpeg",
         alt: "Bredrin black hoodie back lookbook photo",
         label: "Back fit",
-      },
-      {
-        src: "/lookbook/bredrin-hoodie-side.jpeg",
-        alt: "Bredrin black hoodie side profile showing red sleeve stripe",
-        label: "Red sleeve panel",
       },
     ],
   },
@@ -197,7 +182,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳1,000",
     description:
       "Cobalt-blue chunky fisherman-ribbed raglan pullover with red cursive script embroidered above the left cuff.",
-    details: ["৳1,000", "Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
+    details: ["Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
     image: "/garments/blue-pullover-sweater/front.webp",
     backImage: "/garments/blue-pullover-sweater/back.webp",
     sideImage: "/garments/blue-pullover-sweater/side.webp",
@@ -226,7 +211,7 @@ export const DRIP4_CATALOG: StoreGarment[] = [
     tag: "৳1,000",
     description:
       "Butter-yellow chunky fisherman-ribbed raglan pullover with red cursive script embroidered above the left cuff.",
-    details: ["৳1,000", "Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
+    details: ["Chunky ribbed knit", "Raglan sleeves", "Cuff embroidery"],
     image: "/garments/yellow-pullover-sweater/front.webp",
     backImage: "/garments/yellow-pullover-sweater/back.webp",
     sideImage: "/garments/yellow-pullover-sweater/side.webp",

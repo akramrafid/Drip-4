@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { recordAuditLog } from "@/lib/domain/audit";
+import { checkRateLimit } from "@/lib/domain/auth";
 import {
   beginUserTotpSetup,
   confirmUserTotpSetup,
@@ -32,6 +33,14 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth();
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`mfa:${user.id}:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many verification attempts. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 },
+      );
+    }
     const body = actionSchema.parse(await request.json());
 
     if (body.action === "begin") {

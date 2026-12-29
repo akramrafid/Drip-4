@@ -16,7 +16,16 @@ export class ReviewError extends Error {
 export function listApprovedProductReviews(productId: string) {
   const db = getDb();
   const rows = db
-    .select()
+    .select({
+      id: reviews.id,
+      authorName: reviews.authorName,
+      rating: reviews.rating,
+      title: reviews.title,
+      body: reviews.body,
+      verifiedPurchase: reviews.verifiedPurchase,
+      adminReply: reviews.adminReply,
+      createdAt: reviews.createdAt,
+    })
     .from(reviews)
     .where(and(eq(reviews.productId, productId), eq(reviews.status, "approved")))
     .orderBy(desc(reviews.createdAt))
@@ -29,6 +38,26 @@ export function listApprovedProductReviews(productId: string) {
       : 0;
 
   return { reviews: rows, count, averageRating };
+}
+
+export function listFeaturedApprovedReviews(limit = 6) {
+  ensureSeededOnce();
+  const db = getDb();
+  return db
+    .select({
+      id: reviews.id,
+      authorName: reviews.authorName,
+      rating: reviews.rating,
+      body: reviews.body,
+      verifiedPurchase: reviews.verifiedPurchase,
+      productName: products.name,
+    })
+    .from(reviews)
+    .innerJoin(products, eq(reviews.productId, products.id))
+    .where(eq(reviews.status, "approved"))
+    .orderBy(desc(reviews.createdAt))
+    .limit(limit)
+    .all();
 }
 
 export function listAllReviewsAdmin(statusFilter?: string) {

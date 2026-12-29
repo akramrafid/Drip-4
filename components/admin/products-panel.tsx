@@ -20,6 +20,7 @@ import {
   useAdminTheme,
 } from "@/components/admin/admin-ui";
 import type { HydratedProduct } from "@/lib/domain/catalog-service";
+import { getDhakaDayKey, getDhakaEndOfDayIso, getDhakaStartOfDayIso } from "@/lib/domain/dates";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
 interface CategoryRow {
@@ -153,8 +154,8 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
       setShowOnRail(target.showOnRail);
       setPriceBdt(String(target.basePriceMinor / 100));
       setSalePriceBdt(target.salePriceMinor ? String(target.salePriceMinor / 100) : "");
-      setSaleStartsAt(target.saleStartsAt ? target.saleStartsAt.slice(0, 10) : "");
-      setSaleEndsAt(target.saleEndsAt ? target.saleEndsAt.slice(0, 10) : "");
+      setSaleStartsAt(target.saleStartsAt ? getDhakaDayKey(target.saleStartsAt) : "");
+      setSaleEndsAt(target.saleEndsAt ? getDhakaDayKey(target.saleEndsAt) : "");
       setSeoTitle(target.seoTitle ?? "");
       setSeoDescription(target.seoDescription ?? "");
       setDescription(target.description ?? "");
@@ -219,8 +220,8 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
         showOnRail,
         basePriceMinor: baseMinor,
         salePriceMinor: saleMinor,
-        saleStartsAt: saleStartsAt ? new Date(saleStartsAt).toISOString() : null,
-        saleEndsAt: saleEndsAt ? new Date(`${saleEndsAt}T23:59:59.999Z`).toISOString() : null,
+        saleStartsAt: saleStartsAt ? getDhakaStartOfDayIso(saleStartsAt) : null,
+        saleEndsAt: saleEndsAt ? getDhakaEndOfDayIso(saleEndsAt) : null,
         seoTitle: seoTitle.trim() || null,
         seoDescription: seoDescription.trim() || null,
         description: description.trim() || null,
@@ -257,15 +258,32 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
     }
   };
 
-  const handleDelete = async (product: HydratedProduct) => {
-    if (!window.confirm(`Delete "${product.name}"? Past order snapshots will stay intact.`)) {
+  const handleArchive = async (product: HydratedProduct) => {
+    const permanent =
+      product.status === "draft" &&
+      window.confirm(
+        `"${product.name}" is a draft. Click OK to permanently delete it (only works if never ordered), or Cancel to archive instead.`,
+      );
+    if (!permanent) {
+      if (!window.confirm(`Archive "${product.name}"? It leaves the shop while keeping order, review, and stock history.`)) {
+        return;
+      }
+    }
+    const res = await fetch(
+      `/api/admin/products/${product.id}${permanent ? "?mode=permanent" : ""}`,
+      { method: "DELETE" },
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "Could not archive product.");
       return;
     }
-    const res = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
-    if (res.ok) {
-      setMessage(`Deleted "${product.name}".`);
-      await load();
-    }
+    setMessage(
+      data.action === "deleted"
+        ? `Permanently deleted draft "${product.name}".`
+        : `Archived "${product.name}".`,
+    );
+    await load();
   };
 
   const filtered = products.filter((p) =>
@@ -458,8 +476,9 @@ export function AdminProductsPanel({ canWrite }: { canWrite: boolean }) {
                         </button>
                         <button
                           type="button"
-                          aria-label={`Delete ${p.name}`}
-                          onClick={() => handleDelete(p)}
+                          aria-label={`Archive ${p.name}`}
+                          title={p.status === "draft" ? "Archive or delete draft" : "Archive product"}
+                          onClick={() => handleArchive(p)}
                           className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-[var(--admin-danger)]/40 hover:text-[var(--admin-danger)]"
                         >
                           <Trash2 className="size-3.5" />

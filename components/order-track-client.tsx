@@ -13,6 +13,8 @@ interface TrackedOrder {
   shippingMethodName: string;
   totalMinor: number;
   createdAt: string;
+  maskedCustomerName?: string;
+  maskedCustomerPhone?: string;
   items: {
     id: string;
     productNameSnapshot: string;
@@ -28,6 +30,16 @@ interface TrackedOrder {
     dispatchedAt: string | null;
   }[];
   events: { id: string; message: string; createdAt: string }[];
+}
+
+const TRACK_STEPS = ["Received", "Confirmed", "Packed", "On the way", "Delivered"] as const;
+
+function currentTrackStepIndex(order: TrackedOrder): number {
+  if (order.fulfillmentStatus === "delivered" || order.status === "completed") return 4;
+  if (order.fulfillmentStatus === "shipped") return 3;
+  if (order.fulfillmentStatus === "packing") return 2;
+  if (order.status === "processing") return 1;
+  return 0;
 }
 
 export function OrderTrackClient({ initialOrderNumber = "" }: { initialOrderNumber?: string }) {
@@ -107,11 +119,49 @@ export function OrderTrackClient({ initialOrderNumber = "" }: { initialOrderNumb
       {order && (
         <div className="mt-8 space-y-6 rounded-2xl border border-border p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/70 pb-4">
-            <h2 className="text-xl font-medium">{order.orderNumber}</h2>
+            <div>
+              <h2 className="text-xl font-medium">{order.orderNumber}</h2>
+              {(order.maskedCustomerName || order.maskedCustomerPhone) && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {[order.maskedCustomerName, order.maskedCustomerPhone]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+            </div>
             <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium capitalize">
               {order.status.replace(/_/g, " ")}
             </span>
           </div>
+
+          {/* Layout 7: 5-Step Progress Line */}
+          {order.status !== "cancelled" && order.status !== "failed" && order.status !== "refunded" && (
+            <ol
+              aria-label="Order progress"
+              className="grid grid-cols-5 gap-1.5 text-center text-[11px]"
+            >
+              {TRACK_STEPS.map((label, idx) => {
+                const activeIdx = currentTrackStepIndex(order);
+                const done = idx <= activeIdx;
+                return (
+                  <li key={label} className="flex flex-col items-center gap-1.5">
+                    <span
+                      className={`flex size-6 items-center justify-center rounded-full text-[10px] font-semibold ${
+                        done
+                          ? "bg-foreground text-background"
+                          : "border border-border bg-background text-muted-foreground"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span className={done ? "font-medium text-foreground" : "text-muted-foreground"}>
+                      {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
 
           <div className="grid gap-4 text-sm sm:grid-cols-3">
             <div>
@@ -140,10 +190,22 @@ export function OrderTrackClient({ initialOrderNumber = "" }: { initialOrderNumb
                 <Truck className="size-4" /> Shipment Tracking
               </p>
               {order.shipments.map((s) => (
-                <p key={s.id} className="mt-1 text-xs text-muted-foreground">
-                  {s.courierName} · Tracking:{" "}
-                  <span className="font-medium text-foreground">{s.trackingNumber}</span>
-                </p>
+                <div key={s.id} className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {s.courierName} · Tracking:{" "}
+                    <span className="font-medium text-foreground">{s.trackingNumber}</span>
+                  </span>
+                  {s.trackingUrl && (
+                    <a
+                      href={s.trackingUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="font-medium text-foreground underline"
+                    >
+                      Open courier link
+                    </a>
+                  )}
+                </div>
               ))}
             </div>
           )}

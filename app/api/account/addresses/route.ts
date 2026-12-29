@@ -4,6 +4,7 @@ import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { addresses } from "@/db/schema";
+import { normalizeBangladeshPhone } from "@/lib/domain/phone";
 import { assertSameOrigin, handleApiError, requireAuth } from "@/lib/http/request";
 
 const addressSchema = z.object({
@@ -40,6 +41,13 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await requireAuth();
     const body = addressSchema.parse(await request.json());
+    const normalizedPhone = normalizeBangladeshPhone(body.phone);
+    if (!normalizedPhone) {
+      return NextResponse.json(
+        { error: "Enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX)." },
+        { status: 400 },
+      );
+    }
     const db = getDb();
     const now = new Date().toISOString();
 
@@ -57,7 +65,7 @@ export async function POST(request: Request) {
         userId: user.id,
         label: body.label,
         recipientName: body.recipientName,
-        phone: body.phone,
+        phone: normalizedPhone,
         division: body.division,
         district: body.district,
         area: body.area,

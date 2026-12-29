@@ -274,16 +274,19 @@ export function AdminIntegrationsPanel() {
               />
             </div>
             <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
-              <p className="font-medium text-foreground">bKash / Nagad Direct API</p>
+              <p className="font-medium text-foreground">Automatic bKash API</p>
               <AdminStatusPill
                 label={
-                  readiness.payments.bkashTokenized.configured ||
-                  readiness.payments.nagadCheckout.configured
-                    ? "Partially Configured"
-                    : "Manual TrxID Live"
+                  readiness.payments.bkashTokenized.configured
+                    ? "Configured"
+                    : "Not configured"
                 }
-                tone="positive"
+                tone={readiness.payments.bkashTokenized.configured ? "positive" : "neutral"}
               />
+            </div>
+            <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
+              <p className="font-medium text-foreground">Automatic Nagad API</p>
+              <AdminStatusPill label="Not configured" tone="neutral" />
             </div>
             <div className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] p-3.5">
               <p className="font-medium text-foreground">Email (Resend)</p>

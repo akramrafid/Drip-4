@@ -1,3 +1,4 @@
+import { parseDhakaBoundaryDate } from "./dates";
 import { calcPercentBps, extractInclusiveTaxMinor } from "./money";
 
 export interface PricingProductInput {
@@ -67,13 +68,32 @@ export function getEffectiveProductPriceMinor(
   if (sale === null || sale === undefined || sale <= 0 || sale >= product.basePriceMinor) {
     return product.basePriceMinor;
   }
-  if (product.saleStartsAt && new Date(product.saleStartsAt) > now) {
+  const startsAt = parseDhakaBoundaryDate(product.saleStartsAt, "start");
+  if (startsAt && startsAt > now) {
     return product.basePriceMinor;
   }
-  if (product.saleEndsAt && new Date(product.saleEndsAt) < now) {
+  const endsAt = parseDhakaBoundaryDate(product.saleEndsAt, "end");
+  if (endsAt && endsAt < now) {
     return product.basePriceMinor;
   }
   return sale;
+}
+
+export function resolveProductPricing(
+  product: PricingProductInput,
+  now = new Date(),
+): {
+  effectivePriceMinor: number;
+  isOnSale: boolean;
+  compareAtPriceMinor: number | null;
+} {
+  const effectivePriceMinor = getEffectiveProductPriceMinor(product, now);
+  const isOnSale = effectivePriceMinor < product.basePriceMinor;
+  return {
+    effectivePriceMinor,
+    isOnSale,
+    compareAtPriceMinor: isOnSale ? product.basePriceMinor : null,
+  };
 }
 
 export function getEffectiveVariantPriceMinor(
@@ -93,10 +113,12 @@ export function validateCouponEligibility(
   now = new Date(),
 ): { valid: boolean; reason?: string } {
   if (!coupon.isActive) return { valid: false, reason: "Coupon is inactive." };
-  if (coupon.startsAt && new Date(coupon.startsAt) > now) {
+  const startsAt = parseDhakaBoundaryDate(coupon.startsAt, "start");
+  if (startsAt && startsAt > now) {
     return { valid: false, reason: "Coupon is not active yet." };
   }
-  if (coupon.expiresAt && new Date(coupon.expiresAt) < now) {
+  const expiresAt = parseDhakaBoundaryDate(coupon.expiresAt, "end");
+  if (expiresAt && expiresAt < now) {
     return { valid: false, reason: "Coupon has expired." };
   }
   if (coupon.usageLimit !== null && coupon.usageCount >= coupon.usageLimit) {

@@ -1,13 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import { AccountClient } from "@/components/account-client";
-import {
-  getStoreSettingsMap,
-  listAllCategories,
-  listPublishedProducts,
-} from "@/lib/domain/catalog-service";
-import { listPublishedFooterPages } from "@/lib/domain/cms-service";
+import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+
+export const metadata: Metadata = {
+  title: "Account",
+  description: "Manage your DRIP 4 orders, saved addresses, wishlist, and loyalty points.",
+  robots: { index: false, follow: false },
+};
 
 async function AccountContent({
   searchParams,
@@ -16,22 +18,18 @@ async function AccountContent({
 }) {
   await connection();
   const params = await searchParams;
-  const products = listPublishedProducts();
-  const categories = listAllCategories()
-    .filter((c) => c.isVisible)
-    .map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
-  const settings = getStoreSettingsMap();
-  const footerPages = listPublishedFooterPages();
+  const shell = getStorefrontShellData();
 
   return (
     <StoreShell
-      products={products}
-      categories={categories}
-      announcementBar={settings.announcement_bar}
-      storeName={settings.store_name}
-      contactEmail={settings.contact_email}
-      footerPages={footerPages}
-      themePreset={settings.theme_preset}
+      categories={shell.categories}
+      announcementBar={shell.settings.announcement_bar}
+      deliverySummary={shell.deliverySummary}
+      contact={shell.contact}
+      enabledPaymentNames={shell.enabledPaymentNames}
+      storeName={shell.settings.store_name}
+      footerPages={shell.footerPages}
+      themePreset={shell.settings.theme_preset}
     >
       <AccountClient initialResetToken={params.resetToken || ""} />
     </StoreShell>

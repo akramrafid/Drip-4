@@ -7,6 +7,7 @@ import {
 } from "@/lib/domain/auth";
 import { mergeGuestCartIntoUserCart } from "@/lib/domain/cart-service";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
+import { normalizeBangladeshPhone } from "@/lib/domain/phone";
 import {
   assertSameOrigin,
   getClientIp,
@@ -36,11 +37,22 @@ export async function POST(request: Request) {
     }
 
     const body = registerSchema.parse(await request.json());
+    let normalizedPhone: string | undefined;
+    if (body.phone?.trim()) {
+      const p = normalizeBangladeshPhone(body.phone);
+      if (!p) {
+        return NextResponse.json(
+          { error: "Enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX)." },
+          { status: 400 },
+        );
+      }
+      normalizedPhone = p;
+    }
     const user = registerUser({
       email: body.email,
       password: body.password,
       fullName: body.fullName,
-      phone: body.phone,
+      phone: normalizedPhone,
       role: "customer",
     });
 

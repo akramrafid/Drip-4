@@ -4,10 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, ShoppingBag } from "lucide-react";
 import ClothingRailHero, { type RailGarment } from "@/components/ui/product-rail-gallery";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader, type HeaderAuthState, type HeaderCategory } from "@/components/site-header";
 import type { HydratedCart } from "@/lib/domain/cart-service";
 import type { HydratedProduct } from "@/lib/domain/catalog-service";
 import { formatMoneyMinor } from "@/lib/domain/money";
+import type {
+  StorefrontContactInfo,
+  StorefrontDeliverySummary,
+} from "@/lib/storefront/shell-data";
 
 function DetailPurchaseControls({
   product,
@@ -150,6 +155,10 @@ export interface StorefrontClientProps {
   categories: HeaderCategory[];
   settings: Record<string, string>;
   footerPages?: { id: string; slug: string; title: string }[];
+  deliverySummary?: StorefrontDeliverySummary;
+  contact?: StorefrontContactInfo;
+  enabledPaymentNames?: string[];
+  belowRailContent?: React.ReactNode;
   autoplay?: boolean;
 }
 
@@ -158,6 +167,10 @@ export default function ClothingRailHeroDemo({
   categories,
   settings,
   footerPages = [],
+  deliverySummary,
+  contact,
+  enabledPaymentNames = [],
+  belowRailContent,
   autoplay = true,
 }: StorefrontClientProps) {
   const [products] = React.useState<HydratedProduct[]>(initialProducts);
@@ -179,8 +192,14 @@ export default function ClothingRailHeroDemo({
         if (authData) setAuth({ user: authData.user, isStaff: Boolean(authData.isStaff) });
       })
       .catch(() => {});
+    const onCartSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ cart?: HydratedCart }>).detail;
+      if (detail?.cart) setCart(detail.cart);
+    };
+    window.addEventListener("drip4:cart-updated", onCartSync);
     return () => {
       active = false;
+      window.removeEventListener("drip4:cart-updated", onCartSync);
     };
   }, []);
 
@@ -223,6 +242,7 @@ export default function ClothingRailHeroDemo({
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Could not add item to bag.");
     setCart(data.cart);
+    window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
     return true;
   }, []);
 
@@ -236,6 +256,7 @@ export default function ClothingRailHeroDemo({
       if (res.ok) {
         const data = await res.json();
         setCart(data.cart);
+        window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
       }
     },
     [],
@@ -250,11 +271,34 @@ export default function ClothingRailHeroDemo({
     if (res.ok) {
       const data = await res.json();
       setCart(data.cart);
+      window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
     }
   }, []);
 
-  const defaultHeading =
+  const handleSwapCartVariant = React.useCallback(
+    async (oldVariantId: string, newVariantId: string, quantity: number) => {
+      if (oldVariantId === newVariantId) return;
+      await fetch("/api/cart", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId: oldVariantId, quantity: 0 }),
+      });
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId: newVariantId, delta: quantity }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCart(data.cart);
+      }
+    },
+    [],
+  );
+
+  const defaultEyebrow =
     settings.store_tagline?.trim() || "A clothing rail you can handle, right on the page.";
+  const defaultHeading = "Streetwear hoodies, full sleeves and knitwear from Sylhet";
   const defaultCaption =
     settings.hero_caption?.trim() ||
     "Brush along the rail, slide a hanger, lift a piece to inspect the back & lookbook.";
@@ -280,15 +324,19 @@ export default function ClothingRailHeroDemo({
         onBagOpenChange={setBagOpen}
         onUpdateCartQuantity={handleUpdateCartQuantity}
         onRemoveCartVariant={handleRemoveCartVariant}
+        onSwapCartVariant={handleSwapCartVariant}
         announcementBar={settings.announcement_bar}
+        deliverySummary={deliverySummary}
         auth={auth}
       />
 
-      <main className="flex flex-1 flex-col items-center justify-center">
+      <main className="flex flex-1 flex-col items-center">
         <ClothingRailHero
           items={railGarments}
           hanger="fitted"
+          eyebrow={defaultEyebrow}
           heading={activeCategoryLabel ? `${activeCategoryLabel} on the rail.` : defaultHeading}
+          headingLevel="h1"
           caption={defaultCaption}
           autoplay={autoplay}
           openItemId={requestedItemId}
@@ -326,7 +374,7 @@ export default function ClothingRailHeroDemo({
                 href="/shop"
                 className="rounded-full border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground outline-none transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Browse full catalog
+                Shop all pieces
               </Link>
               {activeCategory !== "all" && (
                 <button
@@ -340,34 +388,17 @@ export default function ClothingRailHeroDemo({
             </div>
           }
         />
+
+        {belowRailContent}
       </main>
 
-      <footer className="border-t border-border/60 bg-background px-6 py-5 text-xs text-muted-foreground">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
-          <p className="font-medium text-foreground/80">
-            {settings.store_name || "DRIP 4"} · {settings.contact_email || "support@drip4.store"}
-          </p>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link href="/shop" className="hover:text-foreground">
-              Catalog
-            </Link>
-            <Link href="/orders/track" className="hover:text-foreground">
-              Track Order
-            </Link>
-            {footerPages.map((pg) => (
-              <Link key={pg.id} href={`/pages/${pg.slug}`} className="hover:text-foreground">
-                {pg.title}
-              </Link>
-            ))}
-            <Link href="/account" className="hover:text-foreground">
-              Account
-            </Link>
-            <Link href="/admin" className="hover:text-foreground">
-              Store Admin
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter
+        storeName={settings.store_name || "DRIP 4"}
+        categories={categories}
+        footerPages={footerPages}
+        contact={contact}
+        enabledPaymentNames={enabledPaymentNames}
+      />
     </div>
   );
 }

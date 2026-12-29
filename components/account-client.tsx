@@ -84,6 +84,9 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
   const [returnOrderId, setReturnOrderId] = React.useState<string | null>(null);
   const [returnType, setReturnType] = React.useState<"return" | "exchange">("exchange");
   const [returnReason, setReturnReason] = React.useState("");
+  const [returnSelections, setReturnSelections] = React.useState<
+    Record<string, { selected: boolean; quantity: number; exchangeSize: string }>
+  >({});
   const [returnNotice, setReturnNotice] = React.useState<string | null>(null);
 
   // TOTP MFA state
@@ -213,10 +216,36 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
     setLoyalty(null);
   };
 
+  const openReturnForm = (order: AccountOrder) => {
+    if (returnOrderId === order.id) {
+      setReturnOrderId(null);
+      return;
+    }
+    setReturnOrderId(order.id);
+    const initial: Record<string, { selected: boolean; quantity: number; exchangeSize: string }> =
+      {};
+    for (const it of order.items) {
+      const nextSize = it.sizeSnapshot === "L" ? "XL" : "L";
+      initial[it.id] = { selected: true, quantity: 1, exchangeSize: nextSize };
+    }
+    setReturnSelections(initial);
+  };
+
   const handleSubmitReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnOrderId) return;
     setReturnNotice(null);
+    const items = Object.entries(returnSelections)
+      .filter(([, cfg]) => cfg.selected && cfg.quantity > 0)
+      .map(([orderItemId, cfg]) => ({
+        orderItemId,
+        quantity: cfg.quantity,
+        ...(returnType === "exchange" ? { exchangeSize: cfg.exchangeSize } : {}),
+      }));
+    if (items.length === 0) {
+      setReturnNotice("Select at least one item from the order.");
+      return;
+    }
     const res = await fetch("/api/account/returns", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -224,6 +253,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
         orderId: returnOrderId,
         type: returnType,
         reason: returnReason,
+        items,
       }),
     });
     const data = await res.json();
@@ -297,7 +327,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
               { id: "login", label: "Sign in" },
               { id: "register", label: "Create account" },
               { id: "forgot", label: "Forgot password" },
-              { id: "reset", label: "Reset token" },
+              { id: "reset", label: "New password" },
             ] as const
           ).map((item) => (
             <button
@@ -379,7 +409,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
 
           {mode === "login" && mfaPrompt && (
             <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
-              6-Digit Authenticator Code (TOTP MFA)
+              6-digit login code
               <input
                 required
                 inputMode="numeric"
@@ -394,7 +424,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
           {mode === "reset" && (
             <>
               <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-                Reset Token
+                Reset code
                 <input
                   required
                   value={resetToken}
@@ -539,12 +569,30 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                         <span className="text-sm font-semibold tabular-nums">
                           {formatMoneyMinor(o.totalMinor)}
                         </span>
-                        {o.status !== "cancelled" && o.status !== "failed" && (
+                        {o.fulfillmentStatus === "unfulfilled" &&
+                          o.status !== "cancelled" &&
+                          o.status !== "failed" &&
+                          o.status !== "refunded" &&
+                          o.status !== "completed" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/api/account/orders/${o.id}/cancel`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({}),
+                                });
+                                if (res.ok) await loadAccountData();
+                              }}
+                              className="rounded-full border border-destructive/40 px-3 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                            >
+                              Cancel order
+                            </button>
+                          )}
+                        {(o.fulfillmentStatus === "delivered" || o.status === "completed") && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setReturnOrderId(returnOrderId === o.id ? null : o.id)
-                            }
+                            onClick={() => openReturnForm(o)}
                             className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 text-[11px] font-medium hover:bg-muted"
                           >
                             <RotateCcw className="size-3" />
@@ -578,6 +626,86 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                             />
                             Return for Refund
                           </label>
+                        </div>
+                        <div className="space-y-2 rounded-xl border border-border/70 bg-muted/30 p-3">
+                          <p className="font-medium text-foreground">Select item(s)</p>
+                          {o.items.map((item) => {
+                            const sel = returnSelections[item.id] ?? {
+                              selected: true,
+                              quantity: 1,
+                              exchangeSize: "L",
+                            };
+                            return (
+                              <div
+                                key={item.id}
+                                className="flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <label className="inline-flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={sel.selected}
+                                    onChange={(e) =>
+                                      setReturnSelections((prev) => ({
+                                        ...prev,
+                                        [item.id]: { ...sel, selected: e.target.checked },
+                                      }))
+                                    }
+                                    className="accent-foreground"
+                                  />
+                                  <span>
+                                    {item.productNameSnapshot} (Size {item.sizeSnapshot})
+                                  </span>
+                                </label>
+                                {sel.selected && (
+                                  <div className="flex items-center gap-2">
+                                    <label className="inline-flex items-center gap-1 text-muted-foreground">
+                                      Qty
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={item.quantity}
+                                        value={sel.quantity}
+                                        onChange={(e) =>
+                                          setReturnSelections((prev) => ({
+                                            ...prev,
+                                            [item.id]: {
+                                              ...sel,
+                                              quantity: Math.max(
+                                                1,
+                                                Math.min(item.quantity, Number(e.target.value) || 1),
+                                              ),
+                                            },
+                                          }))
+                                        }
+                                        className="h-7 w-14 rounded-lg border border-border bg-background px-2 text-right tabular-nums text-foreground"
+                                      />
+                                    </label>
+                                    {returnType === "exchange" && (
+                                      <label className="inline-flex items-center gap-1 text-muted-foreground">
+                                        New size
+                                        <select
+                                          value={sel.exchangeSize}
+                                          onChange={(e) =>
+                                            setReturnSelections((prev) => ({
+                                              ...prev,
+                                              [item.id]: { ...sel, exchangeSize: e.target.value },
+                                            }))
+                                          }
+                                          className="h-7 rounded-lg border border-border bg-background px-2 text-foreground"
+                                        >
+                                          {["S", "M", "L", "XL"].map((sz) => (
+                                            <option key={sz} value={sz}>
+                                              {sz}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </label>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                         <textarea
                           required
@@ -740,11 +868,11 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
               <div>
                 <h2 className="inline-flex items-center gap-2 text-base font-medium">
                   <KeyRound className="size-4" />
-                  Authenticator App MFA (TOTP)
+                  Extra login step
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Protect your {auth.isStaff ? "admin" : "customer"} account with RFC 6238 6-digit
-                  codes (Google Authenticator, 1Password, Authy).
+                  Use a 6-digit code from an app on your phone (Google Authenticator, 1Password, or
+                  Authy).
                 </p>
               </div>
               <span className="rounded-full border border-border px-3 py-1 text-xs font-medium">
@@ -760,7 +888,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                 onClick={handleBeginMfa}
                 className="mt-4 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background"
               >
-                Set up TOTP MFA
+                Turn on extra login step
               </button>
             )}
 
@@ -800,7 +928,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                 onClick={handleDisableMfa}
                 className="mt-4 rounded-full border border-destructive/40 px-4 py-2 text-xs font-medium text-destructive hover:bg-destructive/10"
               >
-                Disable TOTP MFA
+                Turn off extra login step
               </button>
             )}
           </div>

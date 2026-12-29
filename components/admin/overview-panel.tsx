@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   AlertTriangle,
@@ -9,7 +10,6 @@ import {
   ArrowUpRight,
   Boxes,
   CheckCircle2,
-  Clock,
   CreditCard,
   FileText,
   Package,
@@ -17,11 +17,21 @@ import {
   ShoppingBag,
   Truck,
 } from "lucide-react";
+import { AdminStatusPill } from "@/components/admin/admin-ui";
 import {
-  AdminStatusPill,
-  adminBtnSecondary,
-  adminSurfaceClass,
-} from "@/components/admin/admin-ui";
+  CB_BACK,
+  CB_EXPO,
+  CorbelCount,
+  CorbelEqualiser,
+  CorbelGauge,
+  CorbelInfoDot,
+  CorbelLand,
+  CorbelMiniBars,
+  CorbelMiniRing,
+  CorbelRevenueLensChart,
+  CorbelSpark,
+  CorbelStockDonut,
+} from "@/components/admin/corbel-primitives";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
 export type OverviewTargetTab =
@@ -41,26 +51,35 @@ export type OverviewTargetTab =
 
 export interface OverviewPayload {
   generatedAt: string;
+  sections?: {
+    reports: boolean;
+    orders: boolean;
+    customers: boolean;
+    inventory: boolean;
+    reviews: boolean;
+    settings: boolean;
+    audit: boolean;
+  };
   kpis: {
-    todaySalesMinor: number;
-    grossSalesMinor: number;
-    netRevenueMinor: number;
-    refundedMinor: number;
-    paidRevenueMinor: number;
-    averageOrderValueMinor: number;
-    publishedProducts: number;
-    totalProducts: number;
-    totalCustomers: number;
-    lowStockCount: number;
-    totalStockUnits: number;
-    inventoryRetailValueMinor: number;
-    activeVariantsCount: number;
-    activeReservationsCount: number;
-    openReturnsCount: number;
-    pendingReviewsCount: number;
-    activeCouponsCount: number;
-    activeGiftCardsBalanceMinor: number;
-    statusCounts: {
+    todaySalesMinor?: number;
+    grossSalesMinor?: number;
+    netRevenueMinor?: number;
+    refundedMinor?: number;
+    paidRevenueMinor?: number;
+    averageOrderValueMinor?: number;
+    publishedProducts?: number;
+    totalProducts?: number;
+    totalCustomers?: number;
+    lowStockCount?: number;
+    totalStockUnits?: number;
+    inventoryRetailValueMinor?: number;
+    activeVariantsCount?: number;
+    activeReservationsCount?: number;
+    openReturnsCount?: number;
+    pendingReviewsCount?: number;
+    activeCouponsCount?: number;
+    activeGiftCardsBalanceMinor?: number;
+    statusCounts?: {
       total: number;
       pending: number;
       processing: number;
@@ -69,14 +88,14 @@ export interface OverviewPayload {
       refunded: number;
     };
   };
-  dailyTrend: {
+  dailyTrend?: {
     date: string;
     label: string;
     orders: number;
     grossMinor: number;
     netMinor: number;
   }[];
-  catalogSnapshot: {
+  catalogSnapshot?: {
     id: string;
     name: string;
     slug: string;
@@ -96,7 +115,7 @@ export interface OverviewPayload {
       lowStockThreshold: number;
     }[];
   }[];
-  storeReadiness: {
+  storeReadiness?: {
     enabledPaymentsCount: number;
     totalPaymentsCount: number;
     paymentNames: string[];
@@ -110,7 +129,7 @@ export interface OverviewPayload {
     totalTemplatesCount: number;
     staffCount: number;
   };
-  lowStockVariants: {
+  lowStockVariants?: {
     variantId: string;
     sku: string;
     size: string;
@@ -118,12 +137,12 @@ export interface OverviewPayload {
     lowStockThreshold: number;
     productName: string;
   }[];
-  topProducts: { name: string; units: number; revenueMinor: number }[];
-  recentOrders: {
+  topProducts?: { name: string; units: number; revenueMinor: number }[];
+  recentOrders?: {
     id: string;
     orderNumber: string;
     customerName: string;
-    customerPhone: string;
+    customerPhone?: string;
     status: string;
     paymentStatus: string;
     fulfillmentStatus: string;
@@ -131,7 +150,7 @@ export interface OverviewPayload {
     totalMinor: number;
     createdAt: string;
   }[];
-  recentActivity: {
+  recentActivity?: {
     id: string;
     kind: "audit" | "stock";
     action: string;
@@ -152,6 +171,83 @@ function formatCompactTime(iso: string) {
   });
 }
 
+function formatCountMoneyMinor(rawMinor: number) {
+  return formatMoneyMinor(Math.round(rawMinor / 100) * 100);
+}
+
+function KpiTile({
+  i,
+  tone,
+  label,
+  tip,
+  value,
+  format,
+  subLeft,
+  subRight,
+  more,
+  onMore,
+  children,
+}: {
+  i: number;
+  tone: "sky" | "mint" | "lemon" | "coral";
+  label: string;
+  tip: string;
+  value: number;
+  format: (n: number) => string;
+  subLeft: string;
+  subRight?: string;
+  more?: string;
+  onMore?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <motion.article
+      className={`cb-tile cb-${tone} grid min-w-0 gap-3 px-5 pb-4 pt-[18px] max-sm:gap-2 max-sm:p-3.5`}
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, ease: CB_BACK, delay: 0.08 + i * 0.07 }}
+      whileHover={{ y: -3, transition: { duration: 0.35, ease: CB_BACK } }}
+    >
+      <h2 className="cb-muted flex items-center gap-1.5 text-[12.5px] font-semibold">
+        {label} <CorbelInfoDot text={tip} />
+      </h2>
+
+      <div className="flex items-end justify-between gap-3">
+        <div className="grid min-w-0 gap-1.5">
+          <p className="whitespace-nowrap text-[26px] font-semibold leading-[1.08] tracking-[-0.025em] max-sm:text-[21px]">
+            <CorbelCount value={value} format={format} duration={1.05} delay={0.18 + i * 0.05} />
+          </p>
+          <p className="cb-faint flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+            <span>{subLeft}</span>
+            {subRight && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{subRight}</span>
+              </>
+            )}
+          </p>
+        </div>
+        <div
+          className="flex h-11 w-[84px] flex-none items-end justify-end max-sm:hidden"
+          aria-hidden="true"
+        >
+          {children}
+        </div>
+      </div>
+
+      {more && onMore && (
+        <button
+          type="button"
+          onClick={onMore}
+          className="cb-muted inline-flex w-full items-center gap-1.5 border-t border-dashed border-[var(--cb-line-2)] pt-2.5 text-left text-[12px] font-semibold underline decoration-[var(--cb-line-2)] underline-offset-[3px] hover:decoration-current"
+        >
+          {more}
+        </button>
+      )}
+    </motion.article>
+  );
+}
+
 export function AdminOverviewPanel({
   overview,
   loading,
@@ -164,663 +260,572 @@ export function AdminOverviewPanel({
   canAccess: (tab: OverviewTargetTab) => boolean;
 }) {
   const [rangeDays, setRangeDays] = React.useState<7 | 14 | 30>(14);
-  const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
 
   if (loading || !overview) {
     return (
-      <div className="space-y-6">
-        <div className={`${adminSurfaceClass} grid divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x`}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="space-y-2.5 p-5">
-              <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-8 w-32 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-36 animate-pulse rounded bg-muted/70" />
-            </div>
+            <div key={idx} className="cb-pane h-[146px] animate-pulse p-5" />
           ))}
         </div>
-        <div className="grid gap-6 xl:grid-cols-12">
-          <div className={`${adminSurfaceClass} h-72 animate-pulse bg-card xl:col-span-8`} />
-          <div className={`${adminSurfaceClass} h-72 animate-pulse bg-card xl:col-span-4`} />
+        <div className="grid gap-4 xl:grid-cols-12">
+          <div className="cb-pane h-[330px] animate-pulse xl:col-span-4" />
+          <div className="cb-pane h-[330px] animate-pulse xl:col-span-8" />
         </div>
       </div>
     );
   }
 
-  const { kpis, dailyTrend, catalogSnapshot, storeReadiness, lowStockVariants, recentOrders, recentActivity } =
-    overview;
+  const {
+    kpis,
+    dailyTrend = [],
+    catalogSnapshot = [],
+    storeReadiness,
+    lowStockVariants = [],
+    recentOrders = [],
+    recentActivity = [],
+  } = overview;
+
+  const hasReports = typeof kpis.netRevenueMinor === "number";
+  const hasOrders = Boolean(kpis.statusCounts);
+  const hasInventory = typeof kpis.totalStockUnits === "number";
 
   const series = dailyTrend.slice(-rangeDays);
-  const rangeOrders = series.reduce((sum, d) => sum + d.orders, 0);
-  const rangeNetMinor = series.reduce((sum, d) => sum + d.netMinor, 0);
-  const rangeGrossMinor = series.reduce((sum, d) => sum + d.grossMinor, 0);
-  const maxVal = Math.max(...series.map((d) => d.netMinor), 0);
-  const scaleCeiling = maxVal > 0 ? Math.ceil(maxVal / 100000) * 100000 : 100000;
-  const activePoint = hoveredIdx !== null ? series[hoveredIdx] ?? null : null;
+  const last3Rev = dailyTrend.slice(-3).map((d) => d.netMinor);
+  const sparkOrders = dailyTrend.slice(-8).map((d) => d.orders);
+  const stockEq = catalogSnapshot.slice(0, 8).map((p) => p.totalStock);
 
-  const readinessItems: {
+  const activeSkus = Math.max(1, kpis.activeVariantsCount ?? 0);
+  const lowSkus = kpis.lowStockCount ?? 0;
+  const healthyRatio = Math.max(0, Math.min(1, (activeSkus - lowSkus) / activeSkus));
+
+  // Deterministic Store Health Score (0-100) computed strictly from real readiness checks
+  const healthChecks: {
     label: string;
     detail: string;
     healthy: boolean;
     icon: React.ReactNode;
     tab: OverviewTargetTab;
   }[] = [
-    {
-      label: "Checkout Payments",
-      detail: `${storeReadiness.enabledPaymentsCount}/${storeReadiness.totalPaymentsCount} active · ${storeReadiness.paymentNames.slice(0, 2).join(", ")}${storeReadiness.paymentNames.length > 2 ? ` +${storeReadiness.paymentNames.length - 2}` : ""}`,
-      healthy: storeReadiness.enabledPaymentsCount > 0,
-      icon: <CreditCard className="size-3.5" />,
-      tab: "settings",
-    },
-    {
-      label: "Bangladesh Shipping",
-      detail: `${storeReadiness.activeShippingZonesCount} zones configured`,
-      healthy: storeReadiness.activeShippingZonesCount > 0,
-      icon: <Truck className="size-3.5" />,
-      tab: "settings",
-    },
-    {
-      label: "Stock Thresholds",
-      detail:
-        kpis.lowStockCount === 0
-          ? `All ${kpis.activeVariantsCount} active SKUs healthy`
-          : `${kpis.lowStockCount} SKU(s) at or below alert level`,
-      healthy: kpis.lowStockCount === 0,
-      icon: <Boxes className="size-3.5" />,
-      tab: "inventory",
-    },
-    {
-      label: "Storefront CMS",
-      detail: `${storeReadiness.publishedPagesCount}/${storeReadiness.totalPagesCount} editorial & policy pages live`,
-      healthy: storeReadiness.publishedPagesCount > 0,
-      icon: <FileText className="size-3.5" />,
-      tab: "cms",
-    },
-    {
-      label: "Platform Extensions",
-      detail: `${storeReadiness.enabledFlagsCount}/${storeReadiness.totalFlagsCount} modules enabled`,
-      healthy: storeReadiness.enabledFlagsCount > 0,
-      icon: <Plug className="size-3.5" />,
-      tab: "integrations",
-    },
+    ...(storeReadiness
+      ? [
+          {
+            label: "Checkout payments",
+            detail: `${storeReadiness.enabledPaymentsCount}/${storeReadiness.totalPaymentsCount} active`,
+            healthy: storeReadiness.enabledPaymentsCount > 0,
+            icon: <CreditCard className="size-3.5" />,
+            tab: "settings" as const,
+          },
+          {
+            label: "Bangladesh shipping",
+            detail: `${storeReadiness.activeShippingZonesCount} zones active`,
+            healthy: storeReadiness.activeShippingZonesCount > 0,
+            icon: <Truck className="size-3.5" />,
+            tab: "settings" as const,
+          },
+        ]
+      : []),
+    ...(hasInventory
+      ? [
+          {
+            label: "SKU stock health",
+            detail: lowSkus === 0 ? `${activeSkus} SKUs healthy` : `${lowSkus} low-stock alert(s)`,
+            healthy: lowSkus === 0,
+            icon: <Boxes className="size-3.5" />,
+            tab: "inventory" as const,
+          },
+        ]
+      : []),
+    ...(storeReadiness
+      ? [
+          {
+            label: "Storefront CMS",
+            detail: `${storeReadiness.publishedPagesCount}/${storeReadiness.totalPagesCount} pages live`,
+            healthy: storeReadiness.publishedPagesCount > 0,
+            icon: <FileText className="size-3.5" />,
+            tab: "cms" as const,
+          },
+          {
+            label: "Platform flags",
+            detail: `${storeReadiness.enabledFlagsCount}/${storeReadiness.totalFlagsCount} enabled`,
+            healthy: storeReadiness.enabledFlagsCount > 0,
+            icon: <Plug className="size-3.5" />,
+            tab: "integrations" as const,
+          },
+        ]
+      : []),
   ];
 
-  return (
-    <div className="space-y-6">
-      {/* Unified Architectural Financial & Stock Ledger Strip */}
-      <section
-        aria-label="Key store metrics"
-        className={`${adminSurfaceClass} grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x`}
+  const healthyChecksCount = healthChecks.filter((c) => c.healthy).length;
+  const readinessScore =
+    healthChecks.length > 0
+      ? Math.round((healthyChecksCount / healthChecks.length) * 100)
+      : Math.round(healthyRatio * 100);
+
+  // Stock breakdown donut slices grouped by real category
+  const categoryTotals = new Map<string, { units: number; pieces: number }>();
+  for (const item of catalogSnapshot) {
+    const prev = categoryTotals.get(item.categoryName) ?? { units: 0, pieces: 0 };
+    categoryTotals.set(item.categoryName, {
+      units: prev.units + item.totalStock,
+      pieces: prev.pieces + 1,
+    });
+  }
+  const donutSlices = Array.from(categoryTotals.entries()).map(([label, stats]) => ({
+    label,
+    value: stats.units,
+    sublabel: `${stats.pieces} ${stats.pieces === 1 ? "garment" : "garments"}`,
+  }));
+
+  const kpiNodes: React.ReactNode[] = [];
+
+  if (hasReports) {
+    kpiNodes.push(
+      <KpiTile
+        key="net-revenue"
+        i={kpiNodes.length}
+        tone="sky"
+        label="Net revenue"
+        tip="Live net BDT revenue across DRIP 4 orders after refunds."
+        value={kpis.netRevenueMinor ?? 0}
+        format={formatCountMoneyMinor}
+        subLeft={`Today ${formatMoneyMinor(kpis.todaySalesMinor ?? 0)}`}
+        subRight={`Paid ${formatMoneyMinor(kpis.paidRevenueMinor ?? 0)}`}
+        more={canAccess("reports") ? "See reports" : undefined}
+        onMore={canAccess("reports") ? () => onNavigate("reports") : undefined}
       >
-        <div className="flex flex-col justify-between p-5 sm:border-b sm:border-r sm:border-border xl:border-b-0 xl:border-r-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Net Revenue</span>
-            <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-              Today {formatMoneyMinor(kpis.todaySalesMinor)}
-            </span>
-          </div>
-          <p className="mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
-            {formatMoneyMinor(kpis.netRevenueMinor)}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-            <span>Gross {formatMoneyMinor(kpis.grossSalesMinor)}</span>
-            <span>Paid {formatMoneyMinor(kpis.paidRevenueMinor)}</span>
-          </p>
-        </div>
+        <CorbelMiniBars values={last3Rev} delay={0.35} />
+      </KpiTile>,
+    );
+  }
 
-        <div className="flex flex-col justify-between p-5 sm:border-b sm:border-border xl:border-b-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Orders Pipeline</span>
-            {kpis.statusCounts.pending + kpis.statusCounts.processing > 0 ? (
-              <AdminStatusPill
-                label={`${kpis.statusCounts.pending + kpis.statusCounts.processing} open`}
-                tone="warning"
-              />
-            ) : (
-              <span className="text-[10px] font-medium text-muted-foreground">Clear queue</span>
-            )}
-          </div>
-          <p className="mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
-            {kpis.statusCounts.total}
-          </p>
-          <p className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
-            <span>{kpis.statusCounts.pending} pending</span>
-            <span aria-hidden="true">·</span>
-            <span>{kpis.statusCounts.processing} processing</span>
-            <span aria-hidden="true">·</span>
-            <span>{kpis.statusCounts.completed} done</span>
-          </p>
-        </div>
+  if (hasOrders && kpis.statusCounts) {
+    const sc = kpis.statusCounts;
+    const openCount = sc.pending + sc.processing;
+    kpiNodes.push(
+      <KpiTile
+        key="orders"
+        i={kpiNodes.length}
+        tone="mint"
+        label="Orders pipeline"
+        tip="Total recorded orders across all statuses in SQLite."
+        value={sc.total}
+        format={(n) => String(Math.round(n))}
+        subLeft={openCount > 0 ? `${openCount} open` : "Clear queue"}
+        subRight={`${sc.completed} completed`}
+        more={canAccess("orders") ? "Open orders" : undefined}
+        onMore={canAccess("orders") ? () => onNavigate("orders") : undefined}
+      >
+        <CorbelSpark values={sparkOrders} delay={0.35} />
+      </KpiTile>,
+    );
+  }
 
-        <div className="flex flex-col justify-between p-5 sm:border-r sm:border-border xl:border-r-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Average Order Value</span>
-            <span className="text-[10px] font-medium tabular-nums text-muted-foreground">
-              {kpis.totalCustomers} registered
-            </span>
-          </div>
-          <p className="mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
-            {formatMoneyMinor(kpis.averageOrderValueMinor)}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-            <span>{kpis.activeCouponsCount} active coupons</span>
-            <span>
-              Gift credit {formatMoneyMinor(kpis.activeGiftCardsBalanceMinor)}
-            </span>
-          </p>
-        </div>
+  if (hasInventory) {
+    kpiNodes.push(
+      <KpiTile
+        key="inventory"
+        i={kpiNodes.length}
+        tone="lemon"
+        label="Inventory value"
+        tip="Total live retail value of all active garment SKUs in stock."
+        value={kpis.inventoryRetailValueMinor ?? 0}
+        format={formatCountMoneyMinor}
+        subLeft={`${kpis.totalStockUnits ?? 0} units`}
+        subRight={lowSkus > 0 ? `${lowSkus} low stock` : `${activeSkus} SKUs healthy`}
+        more={canAccess("inventory") ? "Inventory ledger" : undefined}
+        onMore={canAccess("inventory") ? () => onNavigate("inventory") : undefined}
+      >
+        <CorbelMiniRing share={healthyRatio} delay={0.35} />
+      </KpiTile>,
+    );
+  }
 
-        <div className="flex flex-col justify-between p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Inventory Retail Value</span>
-            <span
-              className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
-                kpis.lowStockCount > 0
-                  ? "bg-[var(--admin-danger-soft)] text-[var(--admin-danger)]"
-                  : "bg-[var(--admin-positive-soft)] text-[var(--admin-positive)]"
-              }`}
+  if (hasReports) {
+    kpiNodes.push(
+      <KpiTile
+        key="aov"
+        i={kpiNodes.length}
+        tone="coral"
+        label="Average order"
+        tip="Average BDT order value across recorded orders."
+        value={kpis.averageOrderValueMinor ?? 0}
+        format={formatCountMoneyMinor}
+        subLeft={`${kpis.totalCustomers ?? 0} customers`}
+        subRight={`${kpis.activeCouponsCount ?? 0} active coupons`}
+        more={canAccess("customers") ? "See customers" : undefined}
+        onMore={canAccess("customers") ? () => onNavigate("customers") : undefined}
+      >
+        <CorbelEqualiser values={stockEq} delay={0.35} />
+      </KpiTile>,
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Row 1: 4 Corbel Solid Architectural KPI Tiles */}
+      {kpiNodes.length > 0 && (
+        <section
+          aria-label="Key store metrics"
+          className="grid grid-cols-2 gap-4 max-sm:gap-2.5 xl:grid-cols-4"
+        >
+          {kpiNodes}
+        </section>
+      )}
+
+      {/* Row 2: Corbel Dark Monolith Store Health Gauge (4 cols) + Travelling-Lens Revenue Bars (8 cols) */}
+      <div className="grid grid-cols-12 gap-4">
+        <CorbelLand
+          i={1}
+          label="Store readiness"
+          className="cb-ocean col-span-12 flex flex-col p-5 max-sm:p-4 xl:col-span-4"
+        >
+          <header className="mb-2 flex min-h-8 items-center justify-between">
+            <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+              Store readiness{" "}
+              <CorbelInfoDot text="Computed directly from live payment, shipping, stock, CMS, and flag configuration." />
+            </h2>
+          </header>
+
+          <CorbelGauge
+            score={readinessScore}
+            badgeText={
+              healthChecks.length > 0 ? `${healthyChecksCount}/${healthChecks.length}` : undefined
+            }
+            caption="live system checks"
+          />
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={readinessScore}
+              className="mt-4 grid gap-1"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: CB_EXPO }}
             >
-              {kpis.lowStockCount > 0 ? `${kpis.lowStockCount} low` : "Healthy"}
-            </span>
-          </div>
-          <p className="mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
-            {formatMoneyMinor(kpis.inventoryRetailValueMinor)}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-            <span>
-              {kpis.totalStockUnits} units across {kpis.activeVariantsCount} SKUs
-            </span>
-            <span>
-              {kpis.publishedProducts}/{kpis.totalProducts} live
-            </span>
-          </p>
-        </div>
-      </section>
+              <h3 className="text-sm font-semibold">
+                {readinessScore === 100
+                  ? "All systems ready for dispatch"
+                  : lowSkus > 0
+                    ? `${lowSkus} SKU(s) need restocking`
+                    : "Store configuration active"}
+              </h3>
+              <p className="cb-muted text-[12px]">
+                {kpis.publishedProducts ?? 0}/{kpis.totalProducts ?? 0} garments live on the
+                storefront rail · Sylhet studio ledger synced.
+              </p>
+            </motion.div>
+          </AnimatePresence>
 
-      {/* Main Asymmetric 8/4 Operational Workspace */}
-      <div className="grid gap-6 xl:grid-cols-12">
-        {/* Left 8 Columns: Revenue Velocity Chart + Live Catalog Stock Matrix */}
-        <div className="min-w-0 space-y-6 xl:col-span-8">
-          {/* Revenue & Order Velocity */}
-          <section className={`${adminSurfaceClass} p-5 sm:p-6`}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                  Revenue Velocity
-                </h2>
-                <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                  {activePoint ? (
-                    <>
-                      <span className="font-medium text-foreground">{activePoint.label}</span>
-                      <span>Net {formatMoneyMinor(activePoint.netMinor)}</span>
-                      <span>Gross {formatMoneyMinor(activePoint.grossMinor)}</span>
-                      <span>
-                        {activePoint.orders} {activePoint.orders === 1 ? "order" : "orders"}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        Last {rangeDays} days ·{" "}
-                        <strong className="font-medium text-foreground">
-                          {formatMoneyMinor(rangeNetMinor)}
-                        </strong>{" "}
-                        net
-                      </span>
-                      <span>
-                        {rangeOrders} {rangeOrders === 1 ? "order" : "orders"}
-                      </span>
-                      {rangeGrossMinor !== rangeNetMinor && (
-                        <span>Gross {formatMoneyMinor(rangeGrossMinor)}</span>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Chart date range"
-                  className="inline-flex rounded-lg border border-border bg-[var(--admin-surface-subtle)] p-0.5"
-                >
-                  {([7, 14, 30] as const).map((days) => (
-                    <button
-                      key={days}
-                      type="button"
-                      onClick={() => {
-                        setRangeDays(days);
-                        setHoveredIdx(null);
-                      }}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors ${
-                        rangeDays === days
-                          ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.06)]"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {days}D
-                    </button>
-                  ))}
-                </div>
-                {canAccess("reports") && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("reports")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    Full report
-                    <ArrowRight className="size-3" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Interactive Calibrated Architectural Bar Chart */}
-            <div className="mt-5">
-              <div className="relative h-44 w-full">
-                {/* Horizontal calibration gridlines */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-6"
-                >
-                  {[1, 0.5, 0].map((ratio) => (
-                    <div key={ratio} className="flex items-center gap-3">
-                      <span className="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground/75">
-                        {formatMoneyMinor(Math.round(scaleCeiling * ratio))}
-                      </span>
-                      <div className="h-px flex-1 border-t border-dashed border-border/80" />
-                    </div>
-                  ))}
-                </div>
-
-                {/* Bars plotted over calibrated track */}
-                <div className="relative flex h-full items-end gap-1 pl-[60px] pb-6 pt-1">
-                  {series.map((day, idx) => {
-                    const heightPct =
-                      maxVal > 0 && day.netMinor > 0
-                        ? Math.max(6, Math.round((day.netMinor / scaleCeiling) * 100))
-                        : 0;
-                    const isHovered = hoveredIdx === idx;
-                    return (
-                      <button
-                        key={day.date}
-                        type="button"
-                        onMouseEnter={() => setHoveredIdx(idx)}
-                        onMouseLeave={() => setHoveredIdx(null)}
-                        onFocus={() => setHoveredIdx(idx)}
-                        onBlur={() => setHoveredIdx(null)}
-                        aria-label={`${day.label}: ${formatMoneyMinor(day.netMinor)}, ${day.orders} orders`}
-                        className="group relative flex h-full flex-1 flex-col justify-end outline-none"
-                      >
-                        <div
-                          className={`mx-auto w-full max-w-[26px] rounded-t-[4px] transition-all duration-150 ${
-                            heightPct > 0
-                              ? isHovered
-                                ? "bg-foreground"
-                                : "bg-foreground/78 group-hover:bg-foreground"
-                              : isHovered
-                                ? "h-[3px] bg-foreground/35"
-                                : "h-[2px] bg-border"
-                          }`}
-                          style={heightPct > 0 ? { height: `${heightPct}%` } : undefined}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Calibrated X-Axis Labels */}
-                <div className="absolute inset-x-0 bottom-0 flex justify-between pl-[60px] text-[10px] tabular-nums text-muted-foreground">
-                  <span>{series[0]?.label}</span>
-                  <span>{series[Math.floor(series.length / 2)]?.label}</span>
-                  <span>{series[series.length - 1]?.label}</span>
-                </div>
-              </div>
-
-              {rangeOrders === 0 && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/80 bg-[var(--admin-surface-subtle)] px-3.5 py-2.5 text-xs">
-                  <span className="text-muted-foreground">
-                    Live ledger connected — awaiting first completed checkout to populate daily bars.
+          {healthChecks.length > 0 && (
+            <ul className="mt-4 grid gap-1.5 border-t border-white/10 pt-3">
+              {healthChecks.slice(0, 4).map((item) => (
+                <li key={item.label} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-2 opacity-85">
+                    {item.icon}
+                    <span>{item.label}</span>
                   </span>
-                  <Link
-                    href="/checkout"
-                    className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:opacity-75"
-                  >
-                    Open checkout
-                    <ArrowUpRight className="size-3.5" />
-                  </Link>
-                </div>
-              )}
-            </div>
-          </section>
+                  <span className="inline-flex items-center gap-1 font-medium tabular-nums">
+                    {item.healthy ? (
+                      <CheckCircle2 className="size-3.5 text-[var(--cb-up)]" />
+                    ) : (
+                      <AlertTriangle className="size-3.5 text-[var(--cb-down)]" />
+                    )}
+                    <span className="opacity-80">{item.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          {/* Live Catalog & Per-Size Stock Matrix */}
-          <section className={`${adminSurfaceClass} overflow-hidden`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
-              <div>
-                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                  Live Collection & Size Stock
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                  {catalogSnapshot.length} garments · {kpis.totalStockUnits} sellable units ·{" "}
-                  {formatMoneyMinor(kpis.inventoryRetailValueMinor)} total retail stock
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {canAccess("inventory") && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("inventory")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    Stock ledger
-                  </button>
-                )}
-                {canAccess("products") && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("products")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90"
-                  >
-                    Manage catalog
-                  </button>
-                )}
-              </div>
-            </div>
+          {canAccess("settings") && (
+            <button
+              type="button"
+              onClick={() => onNavigate(lowSkus > 0 && canAccess("inventory") ? "inventory" : "settings")}
+              className="mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[12.5px] font-semibold underline decoration-[var(--cb-line-2)] underline-offset-[3px] hover:decoration-current"
+            >
+              <span>{lowSkus > 0 ? "Review low stock" : "Configure store settings"}</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </CorbelLand>
 
+        {series.length > 0 ? (
+          <CorbelLand
+            i={2}
+            label="Revenue velocity"
+            className="cb-pane col-span-12 p-5 max-sm:p-4 xl:col-span-8"
+          >
+            <CorbelRevenueLensChart
+              series={series}
+              rangeDays={rangeDays}
+              onRangeChange={setRangeDays}
+            />
+          </CorbelLand>
+        ) : (
+          <CorbelLand
+            i={2}
+            label="Recent orders"
+            className="cb-pane col-span-12 p-5 max-sm:p-4 xl:col-span-8"
+          >
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center text-center">
+              <ShoppingBag className="cb-faint size-6" />
+              <p className="mt-2 text-sm font-semibold">Revenue trend awaiting report permission</p>
+              <p className="cb-muted mt-1 text-xs">
+                Switch tabs above to inspect orders, products, or inventory.
+              </p>
+            </div>
+          </CorbelLand>
+        )}
+      </div>
+
+      {/* Row 3: Stock Breakdown Donut (5 cols) + Recent Orders & Low-Stock Action Queue (7 cols) */}
+      <div className="grid grid-cols-12 gap-4">
+        {donutSlices.length > 0 && (
+          <CorbelLand
+            i={3}
+            label="Inventory by category"
+            className="cb-pane col-span-12 p-5 max-sm:p-4 xl:col-span-5"
+          >
+            <CorbelStockDonut
+              title="Stock by category"
+              info="Live on-hand garment units distributed across storefront collections."
+              totalLabel={`${kpis.totalStockUnits ?? 0} total units`}
+              slices={donutSlices}
+            />
+          </CorbelLand>
+        )}
+
+        <CorbelLand
+          i={4}
+          label="Recent orders"
+          className={`cb-pane col-span-12 overflow-hidden p-5 max-sm:p-4 ${donutSlices.length > 0 ? "xl:col-span-7" : ""}`}
+        >
+          <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+              Recent orders{" "}
+              <CorbelInfoDot text="Latest guest and registered orders recorded in SQLite." />
+            </h2>
+            {canAccess("orders") && (
+              <button
+                type="button"
+                onClick={() => onNavigate("orders")}
+                className="cb-muted inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--cb-text)]"
+              >
+                <span>View all</span>
+                <ArrowUpRight className="size-3.5" />
+              </button>
+            )}
+          </header>
+
+          {recentOrders.length === 0 ? (
+            <div className="cb-well flex flex-col items-center justify-center rounded-2xl px-4 py-10 text-center">
+              <ShoppingBag className="cb-faint size-5" />
+              <p className="mt-2 text-sm font-semibold">No orders placed yet</p>
+              <p className="cb-muted mt-1 max-w-[36ch] text-xs">
+                Place a test order from the storefront or quick-claim band to see live fulfillment
+                and revenue metrics update here.
+              </p>
+              <Link
+                href="/shop"
+                className="cb-btn cb-btn-ink mt-4"
+              >
+                <span>Open storefront</span>
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </div>
+          ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-[var(--admin-surface-subtle)] text-[11px] font-medium uppercase tracking-[0.07em] text-muted-foreground">
-                  <tr>
-                    <th className="px-5 py-2.5 sm:px-6">Garment</th>
-                    <th className="px-4 py-2.5">Price</th>
-                    <th className="px-4 py-2.5">Size Matrix</th>
-                    <th className="px-4 py-2.5 text-right">Units</th>
-                    <th className="px-5 py-2.5 text-right sm:px-6">Value</th>
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="cb-muted border-b border-[var(--cb-line)] text-left text-[11px] uppercase tracking-[0.06em]">
+                    <th className="py-2 pr-3 font-semibold">Order</th>
+                    <th className="px-3 py-2 font-semibold">Customer</th>
+                    <th className="px-3 py-2 font-semibold max-sm:hidden">Payment</th>
+                    <th className="px-3 py-2 text-right font-semibold">Total</th>
+                    <th className="py-2 pl-3 text-right font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/75">
-                  {catalogSnapshot.map((item) => (
+                <tbody className="divide-y divide-[var(--cb-line)]">
+                  {recentOrders.slice(0, 6).map((ord) => (
                     <tr
-                      key={item.id}
-                      onClick={() => {
-                        if (canAccess("products")) onNavigate("products");
-                      }}
-                      className={`transition-colors ${
-                        canAccess("products") ? "cursor-pointer hover:bg-muted/40" : ""
-                      }`}
+                      key={ord.id}
+                      onClick={() => canAccess("orders") && onNavigate("orders")}
+                      className="cursor-pointer transition-colors hover:bg-[var(--cb-well)]"
                     >
-                      <td className="px-5 py-3 sm:px-6">
-                        <div className="flex items-center gap-3">
-                          <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-[var(--admin-thumb-mat)] p-1">
-                            {item.frontImage ? (
-                              <img
-                                src={item.frontImage}
-                                alt={item.name}
-                                className="h-full w-auto object-contain"
-                              />
-                            ) : (
-                              <Package className="size-4 text-muted-foreground" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{item.name}</p>
-                            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <span>{item.categoryName}</span>
-                              {item.showOnRail && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-foreground/75">On Rail</span>
-                                </>
-                              )}
-                            </p>
-                          </div>
-                        </div>
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs font-semibold">
+                        {ord.orderNumber}
                       </td>
-                      <td className="px-4 py-3 font-medium tabular-nums text-foreground whitespace-nowrap">
-                        {formatMoneyMinor(item.effectivePriceMinor)}
+                      <td className="px-3 py-2.5">
+                        <span className="block font-medium">{ord.customerName}</span>
+                        <span className="cb-faint block text-[11px]">
+                          {formatCompactTime(ord.createdAt)}
+                        </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {item.variants.map((v) => {
-                            const low = v.stockQuantity <= v.lowStockThreshold;
-                            return (
-                              <span
-                                key={v.id}
-                                title={`${v.sku}: ${v.stockQuantity} in stock`}
-                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                                  low
-                                    ? "border-[var(--admin-danger)]/35 bg-[var(--admin-danger-soft)] font-semibold text-[var(--admin-danger)]"
-                                    : "border-border/80 bg-[var(--admin-surface-subtle)] text-muted-foreground"
-                                }`}
-                              >
-                                <span className="font-sans font-medium text-foreground">
-                                  {v.size}
-                                </span>
-                                <span>{v.stockQuantity}</span>
-                              </span>
-                            );
-                          })}
-                        </div>
+                      <td className="cb-muted whitespace-nowrap px-3 py-2.5 text-xs max-sm:hidden">
+                        {ord.paymentMethodName}
                       </td>
-                      <td className="px-4 py-3 text-right font-medium tabular-nums text-foreground whitespace-nowrap">
-                        {item.totalStock}
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
+                        {formatMoneyMinor(ord.totalMinor)}
                       </td>
-                      <td className="px-5 py-3 text-right font-medium tabular-nums text-muted-foreground whitespace-nowrap sm:px-6">
-                        {formatMoneyMinor(item.retailValueMinor)}
+                      <td className="whitespace-nowrap py-2.5 pl-3 text-right">
+                        <AdminStatusPill label={ord.status} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
-        </div>
+          )}
 
-        {/* Right 4 Columns: Orders Queue + Store Readiness + Operations Ledger */}
-        <div className="min-w-0 space-y-6 xl:col-span-4">
-          {/* Fulfillment & Recent Orders */}
-          <section className={`${adminSurfaceClass} p-5`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                Fulfillment Queue
-              </h2>
-              {canAccess("orders") && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate("orders")}
-                  className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  All orders
-                </button>
-              )}
-            </div>
-
-            <div className="mt-3.5 grid grid-cols-4 divide-x divide-border rounded-lg border border-border bg-[var(--admin-surface-subtle)] text-center">
-              {[
-                { label: "Pending", value: kpis.statusCounts.pending, tab: "orders" as const },
-                { label: "Packing", value: kpis.statusCounts.processing, tab: "orders" as const },
-                { label: "Done", value: kpis.statusCounts.completed, tab: "orders" as const },
-                { label: "Returns", value: kpis.openReturnsCount, tab: "returns" as const },
-              ].map((cell) => (
-                <button
-                  key={cell.label}
-                  type="button"
-                  onClick={() => {
-                    if (canAccess(cell.tab)) onNavigate(cell.tab);
-                  }}
-                  className="px-2 py-2.5 transition-colors hover:bg-card"
-                >
-                  <p className="text-base font-semibold tabular-nums text-foreground">
-                    {cell.value}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">{cell.label}</p>
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4">
-              {recentOrders.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border bg-[var(--admin-surface-subtle)]/70 px-4 py-6 text-center">
-                  <ShoppingBag className="mx-auto size-5 text-muted-foreground/70" strokeWidth={1.6} />
-                  <p className="mt-2 text-xs font-medium text-foreground">No orders placed yet</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                    Orders placed via COD, bKash, Nagad, or SSLCommerz appear here in real time.
-                  </p>
-                  <div className="mt-3 flex items-center justify-center gap-2">
-                    <Link href="/checkout" className={adminBtnSecondary}>
-                      Test checkout
-                      <ArrowUpRight className="size-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <ul className="divide-y divide-border/75 text-xs">
-                  {recentOrders.slice(0, 6).map((o) => (
-                    <li key={o.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (canAccess("orders")) onNavigate("orders");
-                        }}
-                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:bg-muted/35"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11px] font-semibold text-foreground">
-                              {o.orderNumber}
-                            </span>
-                            <AdminStatusPill label={o.status} />
-                          </div>
-                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                            {o.customerName} · {o.paymentMethodName}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                          {formatMoneyMinor(o.totalMinor)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-
-          {/* Store Readiness & Infrastructure Health */}
-          <section className={`${adminSurfaceClass} p-5`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                Store Operations Health
-              </h2>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--admin-positive)]">
-                <CheckCircle2 className="size-3.5" />
-                Operational
-              </span>
-            </div>
-
-            <ul className="mt-3 divide-y divide-border/70">
-              {readinessItems.map((row) => (
-                <li key={row.label}>
+          {/* Low-stock alert ribbon if any SKUs are below threshold */}
+          {lowStockVariants.length > 0 && (
+            <div className="mt-4 rounded-2xl border border-[var(--cb-down)]/25 bg-[var(--cb-down-soft)] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--cb-down)]">
+                  <AlertTriangle className="size-3.5" />
+                  <span>{lowStockVariants.length} variant(s) at or below low-stock threshold</span>
+                </span>
+                {canAccess("inventory") && (
                   <button
                     type="button"
-                    disabled={!canAccess(row.tab)}
-                    onClick={() => onNavigate(row.tab)}
-                    className="group flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors disabled:cursor-default"
+                    onClick={() => onNavigate("inventory")}
+                    className="text-xs font-semibold text-[var(--cb-down)] underline underline-offset-4"
                   >
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <span
-                        className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border ${
-                          row.healthy
-                            ? "border-[var(--admin-positive)]/25 bg-[var(--admin-positive-soft)] text-[var(--admin-positive)]"
-                            : "border-[var(--admin-warning)]/25 bg-[var(--admin-warning-soft)] text-[var(--admin-warning)]"
-                        }`}
-                      >
-                        {row.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-foreground group-hover:underline">
-                          {row.label}
-                        </p>
-                        <p className="truncate text-[11px] text-muted-foreground">{row.detail}</p>
-                      </div>
-                    </div>
-                    <ArrowRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                    Restock in ledger →
                   </button>
-                </li>
-              ))}
-            </ul>
-
-            {lowStockVariants.length > 0 && (
-              <div className="mt-3 rounded-lg border border-[var(--admin-danger)]/25 bg-[var(--admin-danger-soft)] p-3 text-xs">
-                <p className="flex items-center gap-1.5 font-medium text-[var(--admin-danger)]">
-                  <AlertTriangle className="size-3.5" />
-                  Restock Attention ({lowStockVariants.length})
-                </p>
-                <ul className="mt-1.5 space-y-1 text-[11px] text-foreground">
-                  {lowStockVariants.slice(0, 4).map((v) => (
-                    <li key={v.variantId} className="flex items-center justify-between gap-2">
-                      <span className="truncate">
-                        {v.productName} ({v.size})
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums text-[var(--admin-danger)]">
-                        {v.stockQuantity} left
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                )}
               </div>
-            )}
-          </section>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {lowStockVariants.slice(0, 5).map((v) => (
+                  <span
+                    key={v.variantId}
+                    className="rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#14202a]"
+                  >
+                    {v.productName} ({v.size}): {v.stockQuantity} left
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </CorbelLand>
+      </div>
 
-          {/* Live Audit & Inventory Activity Feed */}
-          <section className={`${adminSurfaceClass} p-5`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
-                Recent Ledger Activity
+      {/* Row 4: Live Rail Garment Stock Matrix + Recent Studio Activity */}
+      <div className="grid grid-cols-12 gap-4">
+        {catalogSnapshot.length > 0 && (
+          <CorbelLand
+            i={5}
+            label="Live rail catalog"
+            className={`cb-pane col-span-12 p-5 max-sm:p-4 ${recentActivity.length > 0 ? "xl:col-span-8" : ""}`}
+          >
+            <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+                <Package className="size-4" />
+                <span>Live catalog & SKU matrix</span>
+              </h2>
+              {canAccess("products") && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("products")}
+                  className="cb-muted inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--cb-text)]"
+                >
+                  <span>Manage catalog</span>
+                  <ArrowUpRight className="size-3.5" />
+                </button>
+              )}
+            </header>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {catalogSnapshot.slice(0, 6).map((item) => (
+                <div
+                  key={item.id}
+                  className="cb-well flex items-center gap-3 rounded-2xl p-3 transition-colors hover:bg-[var(--cb-glass-2)]"
+                >
+                  <div className="flex h-14 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--cb-glass-3)] p-1">
+                    {item.frontImage ? (
+                      <img
+                        src={item.frontImage}
+                        alt={item.name}
+                        className="h-full w-auto object-contain"
+                      />
+                    ) : (
+                      <Package className="cb-faint size-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold">{item.name}</p>
+                    <p className="cb-faint mt-0.5 text-[11px] tabular-nums">
+                      {formatMoneyMinor(item.effectivePriceMinor)} · {item.totalStock} in stock
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {item.variants.map((v) => (
+                        <span
+                          key={v.id}
+                          className={`rounded-md px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                            v.stockQuantity === 0
+                              ? "bg-[var(--cb-down-soft)] text-[var(--cb-down)] line-through"
+                              : v.stockQuantity <= v.lowStockThreshold
+                                ? "bg-[var(--cb-warn-soft)] text-[var(--cb-warn)]"
+                                : "bg-[var(--cb-glass-3)] text-[var(--cb-text)]"
+                          }`}
+                        >
+                          {v.size}:{v.stockQuantity}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CorbelLand>
+        )}
+
+        {recentActivity.length > 0 && (
+          <CorbelLand
+            i={6}
+            label="Recent studio activity"
+            className="cb-pane col-span-12 p-5 max-sm:p-4 xl:col-span-4"
+          >
+            <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+                <Activity className="size-4" />
+                <span>Studio activity</span>
               </h2>
               {canAccess("staff") && (
                 <button
                   type="button"
                   onClick={() => onNavigate("staff")}
-                  className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="cb-muted inline-flex items-center gap-1 text-xs font-semibold hover:text-[var(--cb-text)]"
                 >
-                  Audit log
+                  <span>Audit log</span>
+                  <ArrowUpRight className="size-3.5" />
                 </button>
               )}
-            </div>
-
-            {recentActivity.length === 0 ? (
-              <p className="mt-4 py-4 text-center text-xs text-muted-foreground">
-                Admin actions and inventory changes will stream here automatically.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {recentActivity.slice(0, 6).map((ev) => (
-                  <li key={ev.id} className="flex items-start gap-2.5 text-xs">
-                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-[var(--admin-surface-subtle)] text-muted-foreground">
-                      {ev.kind === "stock" ? (
-                        <Boxes className="size-3" />
-                      ) : (
-                        <Activity className="size-3" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="leading-snug text-foreground">{ev.summary}</p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span className="truncate">{ev.actor}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                          <Clock className="size-2.5" />
-                          {formatCompactTime(ev.createdAt)}
-                        </span>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+            </header>
+            <ol className="m-0 grid list-none gap-2.5 p-0">
+              {recentActivity.slice(0, 6).map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex items-start gap-2.5 border-b border-[var(--cb-line)] pb-2.5 last:border-b-0 last:pb-0"
+                >
+                  <span
+                    className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                      ev.kind === "stock" ? "bg-[var(--cb-warn)]" : "bg-[var(--cb-primary)]"
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium leading-snug">{ev.summary}</p>
+                    <p className="cb-faint mt-0.5 text-[11px]">
+                      {ev.actor} · {formatCompactTime(ev.createdAt)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </CorbelLand>
+        )}
       </div>
     </div>
   );

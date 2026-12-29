@@ -1,5 +1,11 @@
 import * as React from "react";
 
+export const DRIP4_OUTER_D_PATH =
+  "M0 0H47A47 47 0 0 1 47 94V82.5A35.5 35.5 0 0 0 47 11.5H11.5V82.5H35V94H0V0Z";
+
+export const DRIP4_INNER_4_PATH =
+  "M23.5 24H35V47H47V35H58.5V47H64.5V58.5H58.5V92.57A47 47 0 0 1 47 94V58.5H23.5V24Z";
+
 export function Drip4Mark({ className, ...props }: React.ComponentProps<"svg">) {
   return (
     <svg
@@ -11,15 +17,9 @@ export function Drip4Mark({ className, ...props }: React.ComponentProps<"svg">) 
       {...props}
     >
       {/* Outer geometric D frame with bottom-center architectural cut */}
-      <path
-        d="M0 0H47A47 47 0 0 1 47 94V82.5A35.5 35.5 0 0 0 47 11.5H11.5V82.5H35V94H0V0Z"
-        fill="currentColor"
-      />
+      <path d={DRIP4_OUTER_D_PATH} fill="currentColor" />
       {/* Nested architectural 4 integrated flush into the lower-right D curve */}
-      <path
-        d="M23.5 24H35V47H47V35H58.5V47H64.5V58.5H58.5V92.57A47 47 0 0 1 47 94V58.5H23.5V24Z"
-        fill="currentColor"
-      />
+      <path d={DRIP4_INNER_4_PATH} fill="currentColor" />
     </svg>
   );
 }
