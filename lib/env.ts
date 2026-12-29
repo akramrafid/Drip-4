@@ -16,8 +16,24 @@ const baseEnvSchema = z.object({
   TRUST_PROXY: z.enum(["true", "false"]).optional(),
   AUTH_SECRET: z.string().optional(),
   NEXT_PUBLIC_SITE_URL: z.string().optional(),
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
+  VERCEL_URL: z.string().optional(),
   SSLCOMMERZ_WEBHOOK_SECRET: z.string().optional(),
 });
+
+function resolveEffectiveSiteUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  const vercelHost =
+    env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || env.VERCEL_URL?.trim();
+  if (vercelHost) {
+    const normalized = /^https?:\/\//i.test(vercelHost)
+      ? vercelHost
+      : `https://${vercelHost}`;
+    return normalized.replace(/\/$/, "");
+  }
+  return "";
+}
 
 // Process-ephemeral secret used ONLY in non-production dev/unit-test environments when AUTH_SECRET is unset
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString("hex");
@@ -83,7 +99,7 @@ export function validateRuntimeEnv(env: NodeJS.ProcessEnv = process.env): void {
       );
     }
 
-    if (!isAppTest && isUnsafeProductionSiteUrl(parsed.data.NEXT_PUBLIC_SITE_URL)) {
+    if (!isAppTest && isUnsafeProductionSiteUrl(resolveEffectiveSiteUrl(env))) {
       throw new Error(
         "Invalid environment configuration: NEXT_PUBLIC_SITE_URL must be a non-localhost https:// URL in production (set APP_ENV=test for local E2E runs).",
       );
@@ -108,7 +124,7 @@ export function getAuthSecret(): string {
 }
 
 export function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  return resolveEffectiveSiteUrl(process.env) || "http://localhost:3000";
 }
 
 export function isTrustProxyEnabled(): boolean {

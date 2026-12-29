@@ -839,7 +839,7 @@ export function CheckoutClient() {
             ) : (
               <div className="rounded-xl border border-border/80 bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
                 {pickupZone?.instructions ||
-                  "We will send an SMS when your order is ready for pickup at our Dhaka studio."}
+                  "We will send an SMS when your order is ready for pickup at our Sylhet studio."}
               </div>
             )}
           </section>

@@ -62,7 +62,7 @@ describe("Phase 4 — Storefront catalog metadata, stock alerts & shopper self-c
     expect(whiteSleeve.variants[0].color).toBe("Off-white");
 
     const hoodies = getVisibleCategoryBySlug("hoodies")!;
-    expect(hoodies.intro).toMatch(/Streetwear hoodies from Dhaka/i);
+    expect(hoodies.intro).toMatch(/Streetwear hoodies from Sylhet/i);
     expect(hoodies.imageUrl).toBe("/lookbook/chocolate-hoodie-back.jpeg");
   });
 

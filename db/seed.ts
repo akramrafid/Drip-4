@@ -76,9 +76,9 @@ export function seedDatabase(options?: {
   > = {
     hoodies: {
       intro:
-        "Streetwear hoodies from Dhaka, made to be noticed. Pick the heavyweight chocolate fleece hoodie with a 4 stitched on the back, or the black Bredrin hoodie with red shoulder panels and a front pocket. Sizes S to XL. Order today and pay cash on delivery.",
+        "Streetwear hoodies from Sylhet, made to be noticed. Pick the heavyweight chocolate fleece hoodie with a 4 stitched on the back, or the black Bredrin hoodie with red shoulder panels and a front pocket. Sizes S to XL. Order today and pay cash on delivery.",
       body:
-        "Every DRIP 4 hoodie is cut for an easy, structured streetwear drape. Choose the Chocolate Hoodie for heavyweight fleece, a rolled raw-edge hem, and tonal stitched back 4 detailing, or the Bredrin Black Hoodie for crisp red shoulder panels and a kangaroo pocket. All hoodies ship from Dhaka in sizes S to XL with cash on delivery across Bangladesh and size exchanges available after delivery.",
+        "Every DRIP 4 hoodie is cut for an easy, structured streetwear drape. Choose the Chocolate Hoodie for heavyweight fleece, a rolled raw-edge hem, and tonal stitched back 4 detailing, or the Bredrin Black Hoodie for crisp red shoulder panels and a kangaroo pocket. All hoodies ship from Sylhet in sizes S to XL with cash on delivery across Bangladesh and size exchanges available after delivery.",
       imageUrl: "/lookbook/chocolate-hoodie-back.jpeg",
       seoTitle: "Streetwear Hoodies in Bangladesh | DRIP 4",
       seoDescription:
@@ -96,7 +96,7 @@ export function seedDatabase(options?: {
     },
     knitwear: {
       intro:
-        "Chunky ribbed pullovers for cool Dhaka evenings. Each sweater has raglan sleeves, a round neck and a small red embroidery above the left cuff. Pick cobalt blue or butter yellow. Sizes S to XL, delivered across Bangladesh with cash on delivery.",
+        "Chunky ribbed pullovers for cool Sylhet evenings. Each sweater has raglan sleeves, a round neck and a small red embroidery above the left cuff. Pick cobalt blue or butter yellow. Sizes S to XL, delivered across Bangladesh with cash on delivery.",
       body:
         "Built with a chunky fisherman-ribbed knit and raglan shoulder seams, DRIP 4 pullover sweaters add real texture without bulk. Each piece is finished with subtle red cursive embroidery above the left cuff. Pick Cobalt Blue for a deep pop or Butter Yellow for warm contrast, in sizes S to XL with nationwide cash on delivery.",
       imageUrl: "/lookbook/blue-sweater-front.jpeg",
@@ -289,13 +289,13 @@ export function seedDatabase(options?: {
     {
       id: "zone_store_pickup",
       code: "store_pickup",
-      name: "Studio Pickup (Dhaka)",
-      areasJson: JSON.stringify(["Dhaka"]),
+      name: "Studio Pickup (Sylhet)",
+      areasJson: JSON.stringify(["Sylhet"]),
       methodType: "local_pickup",
       rateMinor: 0,
       freeShippingThresholdMinor: null,
       estimatedDays: "Ready within 24 hours",
-      instructions: "Collect your order directly from DRIP 4 Studio once confirmation is sent.",
+      instructions: "Collect your order directly from DRIP 4 Studio in Sylhet once confirmation is sent.",
       sortOrder: 3,
     },
   ];
@@ -464,18 +464,18 @@ export function seedDatabase(options?: {
       id: "page_about",
       slug: "about",
       title: "About DRIP 4",
-      excerpt: "Streetwear hoodies, full sleeves, and chunky knit sweaters from Dhaka.",
+      excerpt: "Streetwear hoodies, full sleeves, and chunky knit sweaters from Sylhet.",
       contentMarkdown: `# About DRIP 4
 
-DRIP 4 is a streetwear label based in Dhaka, Bangladesh. We focus on small drops with strong silhouettes, clean graphics, and pieces you can inspect from every angle before you order.
+DRIP 4 is a streetwear label based in Sylhet, Bangladesh. We focus on small drops with strong silhouettes, clean graphics, and pieces you can inspect from every angle before you order.
 
 ## What we make
 - **Hoodies:** The heavyweight [Chocolate Hoodie · 4](/products/chocolate-hoodie) with a raw hem and stitched back 4, and the [Bredrin Black Hoodie](/products/bredrin-black-hoodie) with red shoulder panels.
 - **Full Sleeves:** Boxy [Black](/products/black-full-sleeve) and [White](/products/white-full-sleeve) Adrenaline full sleeve tees with script down both arms.
-- **Knitwear:** Chunky ribbed [Blue](/products/blue-pullover-sweater) and [Yellow](/products/yellow-pullover-sweater) pullover sweaters for cool Dhaka evenings.
+- **Knitwear:** Chunky ribbed [Blue](/products/blue-pullover-sweater) and [Yellow](/products/yellow-pullover-sweater) pullover sweaters for cool Sylhet evenings.
 
 ## How we ship
-Every order is checked and packed in Dhaka before handover to the courier. You can pay Cash on Delivery anywhere in Bangladesh, and exchange your size after delivery if the fit is not right.
+Every order is checked and packed in Sylhet before handover to the courier. You can pay Cash on Delivery anywhere in Bangladesh, and exchange your size after delivery if the fit is not right.
 
 Browse the full [shop](/shop) or read our [size guide](/size-guide) before you pick a piece.`,
       sortOrder: 1,
@@ -487,14 +487,14 @@ Browse the full [shop](/shop) or read our [size guide](/size-guide) before you p
       excerpt: "Delivery fees and times across Bangladesh, plus how to exchange a size or request a return.",
       contentMarkdown: `# Delivery, Exchange & Returns
 
-We deliver across all 64 districts in Bangladesh from Dhaka, with Cash on Delivery available nationwide.
+We deliver across all 64 districts in Bangladesh from Sylhet, with Cash on Delivery available nationwide.
 
 ## Delivery fees and times
 | Area | Standard fee | Free delivery over | Usual delivery time |
 | --- | --- | --- | --- |
 | Inside Dhaka | ৳80 | ৳3,000 | 1–2 business days |
 | Outside Dhaka | ৳150 | ৳4,000 | 3–5 business days |
-| Dhaka Studio Pickup | Free | Always free | Ready after confirmation |
+| Sylhet Studio Pickup | Free | Always free | Ready after confirmation |
 
 *Note: Exact fees and thresholds are always shown live at [checkout](/checkout) before you confirm your order.*
 
@@ -563,7 +563,7 @@ After delivery, open your private order link (or [Account](/account)) within **7
       id: "page_contact",
       slug: "contact",
       title: "Contact DRIP 4",
-      excerpt: "Reach DRIP 4 in Dhaka for sizing help, order updates, delivery questions, or size exchanges.",
+      excerpt: "Reach DRIP 4 in Sylhet for sizing help, order updates, delivery questions, or size exchanges.",
       contentMarkdown: `# Contact DRIP 4
 
 Have a question about a size, an active order, or a payment check? Include your order number (for example \`D4-20261229-XXXXXX\`) if you are asking about an existing order so we can look it up quickly.
@@ -1011,8 +1011,8 @@ Explore all [Full Sleeves](/shop/full-sleeves) or compare sizing on the [Size Gu
     },
     {
       id: "post_gsm_dhaka_winter",
-      slug: "what-gsm-means-for-a-dhaka-winter",
-      title: "What GSM means, and which weight suits a Dhaka winter",
+      slug: "what-gsm-means-for-a-bangladesh-winter",
+      title: "What GSM means, and which weight suits a Sylhet & Bangladesh winter",
       excerpt:
         "A plain-English guide to fabric weight (GSM) so you do not overheat in mild November evenings or freeze in January.",
       coverImage: "/lookbook/chocolate-hoodie-front-light.jpeg",
@@ -1023,7 +1023,7 @@ Explore all [Full Sleeves](/shop/full-sleeves) or compare sizing on the [Size Gu
       contentMarkdown: `**GSM** stands for grams per square metre — it simply tells you how dense and heavy a knitted fabric is.
 
 ## Quick GSM guide for Bangladesh weather
-| GSM range | Feel | Best time of year in Dhaka |
+| GSM range | Feel | Best time of year in Sylhet & BD |
 | --- | --- | --- |
 | 180–220 GSM | Breathable, structured tee | Year-round evenings and AC rooms |
 | 240–280 GSM | Mid-weight fleece or knit | November and February |
@@ -1062,7 +1062,7 @@ These steps apply to printed pieces like the [Bredrin Black Hoodie](/products/br
       slug: "full-sleeve-or-hoodie-what-to-wear-november-to-february",
       title: "Full sleeve or hoodie: what to wear from November to February",
       excerpt:
-        "Dhaka weather shifts fast between afternoon sun and night breeze. Here is how to pick between a full sleeve, sweater, and hoodie.",
+        "Sylhet weather shifts fast between afternoon sun and night breeze. Here is how to pick between a full sleeve, sweater, and hoodie.",
       coverImage: "/lookbook/white-full-sleeve-front.jpeg",
       coverAlt: "Off-White Full Sleeve Adrenaline tee worn casually",
       categorySlug: "full-sleeves",
@@ -1178,7 +1178,14 @@ Add real packing desk photos before publishing.`,
   return { ownerEmail };
 }
 
-if (require.main === module) {
+const isDirectSeedCli =
+  typeof require !== "undefined" && typeof module !== "undefined"
+    ? require.main === module
+    : typeof process !== "undefined" &&
+      typeof process.argv?.[1] === "string" &&
+      /db[\\/]seed\.ts$/.test(process.argv[1]);
+
+if (isDirectSeedCli) {
   const res = seedDatabase();
   console.log(
     `DRIP 4 database seeded cleanly. Owner account: ${res.ownerEmail ?? "(none — run npm run admin:create)"}`,

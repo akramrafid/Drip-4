@@ -38,8 +38,14 @@ const noStoreHeaders = [
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3", "sharp"],
+  outputFileTracingIncludes: {
+    "/**": ["./db/migrations/**/*"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    turbopackFileSystemCacheForDev: false,
+  },
   turbopack: {
     rules: {
       "*.css": {

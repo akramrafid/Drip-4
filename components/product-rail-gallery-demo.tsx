@@ -192,8 +192,14 @@ export default function ClothingRailHeroDemo({
         if (authData) setAuth({ user: authData.user, isStaff: Boolean(authData.isStaff) });
       })
       .catch(() => {});
+    const onCartSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ cart?: HydratedCart }>).detail;
+      if (detail?.cart) setCart(detail.cart);
+    };
+    window.addEventListener("drip4:cart-updated", onCartSync);
     return () => {
       active = false;
+      window.removeEventListener("drip4:cart-updated", onCartSync);
     };
   }, []);
 
@@ -236,6 +242,7 @@ export default function ClothingRailHeroDemo({
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Could not add item to bag.");
     setCart(data.cart);
+    window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
     return true;
   }, []);
 
@@ -249,6 +256,7 @@ export default function ClothingRailHeroDemo({
       if (res.ok) {
         const data = await res.json();
         setCart(data.cart);
+        window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
       }
     },
     [],
@@ -263,6 +271,7 @@ export default function ClothingRailHeroDemo({
     if (res.ok) {
       const data = await res.json();
       setCart(data.cart);
+      window.dispatchEvent(new CustomEvent("drip4:cart-updated", { detail: { cart: data.cart } }));
     }
   }, []);
 
@@ -289,7 +298,7 @@ export default function ClothingRailHeroDemo({
 
   const defaultEyebrow =
     settings.store_tagline?.trim() || "A clothing rail you can handle, right on the page.";
-  const defaultHeading = "Streetwear hoodies, full sleeves and knitwear from Dhaka";
+  const defaultHeading = "Streetwear hoodies, full sleeves and knitwear from Sylhet";
   const defaultCaption =
     settings.hero_caption?.trim() ||
     "Brush along the rail, slide a hanger, lift a piece to inspect the back & lookbook.";

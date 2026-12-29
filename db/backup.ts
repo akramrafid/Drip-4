@@ -1,9 +1,14 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { resolveDatabasePath } from "./index";
+import { isReadOnlyServerlessRuntime, resolveDatabasePath } from "./index";
 
-export async function backupDatabase(outputDir = path.resolve(process.cwd(), "backups")): Promise<string> {
+export async function backupDatabase(
+  outputDir = isReadOnlyServerlessRuntime()
+    ? path.join(os.tmpdir(), "drip4", "backups")
+    : path.resolve(process.cwd(), "backups"),
+): Promise<string> {
   const dbPath = resolveDatabasePath();
   if (dbPath === ":memory:" || !fs.existsSync(dbPath)) {
     throw new Error(`Cannot back up database: file not found at ${dbPath}`);

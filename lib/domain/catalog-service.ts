@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { getDb, getSqlite } from "@/db";
+import { getDb, getSqlite, isReadOnlyServerlessRuntime } from "@/db";
 import {
   categories,
   orderItems,
@@ -99,8 +99,9 @@ export interface HydratedCategory {
 }
 
 export function ensureSeededOnce(): void {
-  // Never auto-seed on a live production request; seeding is an explicit deploy step (`npm run db:seed`).
-  if (isProductionRuntime()) return;
+  // Never auto-seed on persistent production servers; seeding is an explicit deploy step (`npm run db:seed`).
+  // On read-only serverless runtimes (e.g., Vercel /tmp), cold starts begin with an empty ephemeral DB, so bootstrap catalog data.
+  if (isProductionRuntime() && !isReadOnlyServerlessRuntime()) return;
   const db = getDb();
   const hasCat = db.select({ id: categories.id }).from(categories).limit(1).get();
   if (!hasCat) {

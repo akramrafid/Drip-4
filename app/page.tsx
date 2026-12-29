@@ -15,12 +15,12 @@ import {
 export const metadata: Metadata = {
   title: { absolute: "DRIP 4 | Streetwear Hoodies & Full Sleeves in Bangladesh" },
   description:
-    "Shop DRIP 4 hoodies, full sleeves and knit sweaters from Dhaka. Cash on delivery, with home delivery across Bangladesh.",
+    "Shop DRIP 4 hoodies, full sleeves and knit sweaters from Sylhet. Cash on delivery, with home delivery across Bangladesh.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "DRIP 4 | Streetwear Hoodies & Full Sleeves in Bangladesh",
     description:
-      "Shop DRIP 4 hoodies, full sleeves and knit sweaters from Dhaka. Cash on delivery, with home delivery across Bangladesh.",
+      "Shop DRIP 4 hoodies, full sleeves and knit sweaters from Sylhet. Cash on delivery, with home delivery across Bangladesh.",
     url: "/",
     type: "website",
     images: [{ url: toAbsoluteMediaUrl(DEFAULT_OG_IMAGE) }],

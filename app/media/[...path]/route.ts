@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { resolveUploadDir } from "@/lib/media/upload";
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -12,7 +13,7 @@ export async function GET(
   _request: Request,
   ctx: { params: Promise<{ path: string[] }> },
 ) {
-  const root = path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR || "./data/uploads");
+  const root = resolveUploadDir();
   const segments = (await ctx.params).path;
   if (!segments || segments.length === 0 || segments.some((s) => s === ".." || s.includes("\\"))) {
     return new Response("Not found", { status: 404 });

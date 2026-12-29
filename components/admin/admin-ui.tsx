@@ -18,10 +18,10 @@ export function useAdminTheme() {
 
 // Consistent Operate-mode control vocabulary across all 14 DRIP 4 admin panels
 export const adminSurfaceClass =
-  "rounded-xl border border-border bg-card shadow-[0_1px_2px_oklch(0_0_0/0.04)]";
+  "rounded-[20px] border border-border bg-card shadow-[0_1px_0_rgba(255,255,255,0.55)_inset,0_18px_36px_-26px_rgba(0,0,0,0.18)]";
 
 export const adminTableWrapClass =
-  "overflow-x-auto rounded-xl border border-border bg-card shadow-[0_1px_2px_oklch(0_0_0/0.04)]";
+  "overflow-x-auto rounded-[20px] border border-border bg-card shadow-[0_1px_0_rgba(255,255,255,0.55)_inset,0_18px_36px_-26px_rgba(0,0,0,0.18)]";
 
 export const adminTheadClass =
   "border-b border-border bg-[var(--admin-surface-subtle)] text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground";

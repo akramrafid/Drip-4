@@ -1,0 +1,531 @@
+/* =========================================================================
+   DRIP 4 — Split-Wing 3D Smoked Glassmorphism Header
+   Architectural floating obsidian-crystal wings + unboxed continuous 3D
+   animated original DRIP 4 monolith centerpiece.
+   ========================================================================= */
+
+@layer components {
+  .d4-header-wrap,
+  .d4-orig3d-scene,
+  .d4-glass-overlay-panel {
+    /* Smoked Obsidian Architectural Glass Wing Tokens (Light Storefront) */
+    --d4-wing-top: rgba(28, 30, 36, 0.84);
+    --d4-wing-mid: rgba(15, 16, 20, 0.82);
+    --d4-wing-bot: rgba(9, 10, 13, 0.86);
+    --d4-wing-top-scrolled: rgba(22, 23, 28, 0.92);
+    --d4-wing-bot-scrolled: rgba(8, 9, 12, 0.92);
+    --d4-wing-ink: #f6f7fa;
+    --d4-wing-muted: rgba(235, 238, 245, 0.64);
+    --d4-wing-rim-top: rgba(255, 255, 255, 0.28);
+    --d4-wing-rim-side: rgba(255, 255, 255, 0.12);
+    --d4-wing-rim-bot: rgba(0, 0, 0, 0.55);
+    --d4-wing-lip: rgba(0, 0, 0, 0.52);
+    --d4-wing-divider: rgba(255, 255, 255, 0.13);
+    --d4-wing-hover: rgba(255, 255, 255, 0.11);
+    --d4-wing-active: rgba(255, 255, 255, 0.16);
+    --d4-wing-caustic: rgba(255, 255, 255, 0.17);
+    --d4-wing-shadow:
+      inset 0 1px 0 0 var(--d4-wing-rim-top),
+      inset 0 -1px 0 0 var(--d4-wing-rim-bot),
+      inset 1px 0 0 0 var(--d4-wing-rim-side),
+      inset -1px 0 0 0 var(--d4-wing-rim-side),
+      0 3px 0 -0.5px var(--d4-wing-lip),
+      0 18px 40px -16px rgba(6, 8, 14, 0.45),
+      0 6px 14px -6px rgba(6, 8, 14, 0.28);
+    --d4-wing-shadow-scrolled:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+      inset 0 -1px 0 0 var(--d4-wing-rim-bot),
+      inset 1px 0 0 0 var(--d4-wing-rim-side),
+      inset -1px 0 0 0 var(--d4-wing-rim-side),
+      0 3.5px 0 -0.5px var(--d4-wing-lip),
+      0 24px 52px -14px rgba(6, 8, 14, 0.58),
+      0 8px 20px -6px rgba(6, 8, 14, 0.36);
+
+    /* Centerpiece Frosted Aura (emerges softly on scroll for legibility over photos) */
+    --d4-center-aura-bg: rgba(255, 255, 255, 0.72);
+    --d4-center-aura-rim: rgba(255, 255, 255, 0.85);
+
+    /* Physical Machined Keycap & End-Cap Bag CTA */
+    --d4-keycap-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+    --d4-keycap-lip: rgba(0, 0, 0, 0.55);
+    --d4-bag-bg: linear-gradient(180deg, #ffffff 0%, #e7e9ef 100%);
+    --d4-bag-ink: #09090c;
+    --d4-bag-lip: rgba(150, 155, 168, 0.55);
+
+    /* Original 3D Animated D4 Monolith (Machined Obsidian & Titanium Sidewalls) */
+    --d4-m-face-top: #32353f;
+    --d4-m-face-mid: #121317;
+    --d4-m-face-bot: #040406;
+    --d4-m-rim-hi: rgba(255, 255, 255, 0.78);
+    --d4-m-edge-0: #b2b8c7;
+    --d4-m-edge-1: #868c9c;
+    --d4-m-edge-2: #606575;
+    --d4-m-edge-3: #434754;
+    --d4-m-edge-4: #2c2f38;
+    --d4-m-edge-5: #1a1c22;
+    --d4-m-edge-6: #101116;
+    --d4-m-word: #0b0c0f;
+    --d4-m-word-glow: rgba(255, 255, 255, 0.82);
+
+    /* Frosted Glass Overlays */
+    --d4-overlay-bg: rgba(250, 251, 253, 0.88);
+    --d4-overlay-rim: rgba(255, 255, 255, 0.92);
+  }
+
+  [data-theme-preset="obsidian"] .d4-header-wrap,
+  [data-theme-preset="obsidian"] .d4-orig3d-scene,
+  [data-theme-preset="obsidian"] .d4-glass-overlay-panel,
+  .dark .d4-header-wrap,
+  .dark .d4-orig3d-scene,
+  .dark .d4-glass-overlay-panel {
+    --d4-wing-top: rgba(44, 46, 54, 0.74);
+    --d4-wing-mid: rgba(24, 26, 31, 0.74);
+    --d4-wing-bot: rgba(14, 15, 19, 0.8);
+    --d4-wing-lip: rgba(0, 0, 0, 0.78);
+    --d4-center-aura-bg: rgba(16, 17, 22, 0.72);
+    --d4-center-aura-rim: rgba(255, 255, 255, 0.16);
+    /* Brushed Liquid Silver / Platinum 3D Monolith in Dark Mode */
+    --d4-m-face-top: #ffffff;
+    --d4-m-face-mid: #e2e5ed;
+    --d4-m-face-bot: #adb3c2;
+    --d4-m-rim-hi: rgba(255, 255, 255, 0.96);
+    --d4-m-edge-0: #d9dde7;
+    --d4-m-edge-1: #b4b9c7;
+    --d4-m-edge-2: #8f95a5;
+    --d4-m-edge-3: #6c7282;
+    --d4-m-edge-4: #4d515e;
+    --d4-m-edge-5: #353842;
+    --d4-m-edge-6: #21232a;
+    --d4-m-word: #f7f8fb;
+    --d4-m-word-glow: rgba(0, 0, 0, 0.65);
+    --d4-overlay-bg: rgba(16, 17, 22, 0.9);
+    --d4-overlay-rim: rgba(255, 255, 255, 0.18);
+  }
+
+  /* ── Split-Wing 3D Smoked Glass Slabs ──────────────────────────────────── */
+  .d4-glass-wing {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 15px;
+    color: var(--d4-wing-ink);
+    background: linear-gradient(
+      180deg,
+      var(--d4-wing-top) 0%,
+      var(--d4-wing-mid) 52%,
+      var(--d4-wing-bot) 100%
+    );
+    backdrop-filter: blur(26px) saturate(185%) contrast(1.04);
+    -webkit-backdrop-filter: blur(26px) saturate(185%) contrast(1.04);
+    box-shadow: var(--d4-wing-shadow);
+    transition:
+      box-shadow 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      background 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .d4-header-wrap[data-scrolled="true"] .d4-glass-wing {
+    background: linear-gradient(
+      180deg,
+      var(--d4-wing-top-scrolled) 0%,
+      var(--d4-wing-bot-scrolled) 100%
+    );
+    box-shadow: var(--d4-wing-shadow-scrolled);
+  }
+
+  /* Crisp refractive top-to-bottom specular border */
+  .d4-glass-wing::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 50%,
+      rgba(255, 255, 255, 0.16) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .d4-wing-sheen {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Subtle top crystal curvature highlight */
+  .d4-wing-sheen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.02) 45%,
+      transparent 48%
+    );
+  }
+
+  .d4-wing-caustic {
+    position: absolute;
+    top: -90px;
+    left: -130px;
+    width: 260px;
+    height: 180px;
+    border-radius: 9999px;
+    background: radial-gradient(
+      ellipse at center,
+      var(--d4-wing-caustic) 0%,
+      transparent 68%
+    );
+    opacity: 0;
+    will-change: transform, opacity;
+    transition: opacity 260ms ease-out;
+    pointer-events: none;
+  }
+
+  /* ── Architectural Wing Navigation Links (No Bubble Pills) ─────────────── */
+  .d4-wing-link {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    color: var(--d4-wing-muted);
+    transition:
+      color 170ms ease,
+      background 170ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .d4-wing-link:active {
+    transform: scale(0.97);
+  }
+
+  .d4-wing-link::after {
+    content: "";
+    position: absolute;
+    left: 11px;
+    right: 11px;
+    bottom: 4px;
+    height: 1.5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), #ffffff, rgba(255, 255, 255, 0.35));
+    transform: scaleX(0);
+    transform-origin: center;
+    opacity: 0;
+    transition:
+      transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 180ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .d4-wing-link:hover {
+      color: var(--d4-wing-ink);
+      background: var(--d4-wing-hover);
+    }
+
+    .d4-wing-link:hover::after {
+      transform: scaleX(1);
+      opacity: 0.55;
+    }
+  }
+
+  .d4-wing-link[data-active="true"] {
+    color: var(--d4-wing-ink);
+    background: var(--d4-wing-active);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .d4-wing-link[data-active="true"]::after {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+
+  .d4-wing-divider {
+    position: relative;
+    z-index: 1;
+    width: 1px;
+    height: 18px;
+    background: var(--d4-wing-divider);
+    flex-shrink: 0;
+  }
+
+  .d4-wing-btn {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    color: var(--d4-wing-muted);
+    transition:
+      color 170ms ease,
+      background 170ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .d4-wing-btn:active {
+    transform: scale(0.97);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .d4-wing-btn:hover {
+      color: var(--d4-wing-ink);
+      background: var(--d4-wing-hover);
+    }
+  }
+
+  .d4-wing-keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    padding: 1.5px 5px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.1;
+    color: rgba(255, 255, 255, 0.78);
+    background: var(--d4-keycap-bg);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 1.5px 0 0 var(--d4-keycap-lip);
+  }
+
+  /* Integrated flush bright crystal Bag end-cap inside Right Wing */
+  .d4-wing-bag {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--d4-bag-bg);
+    color: var(--d4-bag-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    box-shadow:
+      inset 0 1px 0 0 #ffffff,
+      0 2px 0 -0.5px var(--d4-bag-lip),
+      0 6px 14px -6px rgba(0, 0, 0, 0.45);
+    transition:
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      filter 160ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .d4-wing-bag:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .d4-wing-bag:hover {
+      filter: brightness(1.04);
+      transform: translateY(-0.5px);
+      box-shadow:
+        inset 0 1px 0 0 #ffffff,
+        0 2.5px 0 -0.5px var(--d4-bag-lip),
+        0 10px 20px -6px rgba(0, 0, 0, 0.52);
+    }
+  }
+
+  /* ── Centerpiece Floating Stage (Unboxed Original 3D Animated Logo) ────── */
+  .d4-center-stage {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 18px;
+    border-radius: 15px;
+    transition:
+      background 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      backdrop-filter 260ms ease;
+  }
+
+  /* Invisible at rest over clean hero; softly frosts on scroll so logo stays legible over photos */
+  .d4-header-wrap[data-scrolled="true"] .d4-center-stage {
+    background: var(--d4-center-aura-bg);
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    box-shadow:
+      inset 0 1px 0 0 var(--d4-center-aura-rim),
+      0 10px 28px -12px rgba(8, 10, 16, 0.22);
+  }
+
+  /* ── Continuous 3D Animated Original DRIP 4 Monolith ───────────────────── */
+  .d4-orig3d-scene {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    perspective: 520px;
+    perspective-origin: 50% 42%;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .d4-orig3d-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    transform-style: preserve-3d;
+  }
+
+  .d4-orig3d-interactive {
+    display: block;
+    position: relative;
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  /* Seamless sculptural 3D sway + authoritative 360° solid turntable spin */
+  @keyframes d4-monolith-orbit {
+    0% {
+      transform: translateY(0px) rotateX(9deg) rotateY(-20deg);
+    }
+    24% {
+      transform: translateY(-2px) rotateX(3deg) rotateY(20deg);
+    }
+    48% {
+      transform: translateY(0px) rotateX(10deg) rotateY(-14deg);
+    }
+    76% {
+      transform: translateY(-2.5px) rotateX(6deg) rotateY(350deg);
+    }
+    100% {
+      transform: translateY(0px) rotateX(9deg) rotateY(340deg);
+    }
+  }
+
+  @keyframes d4-monolith-shadow-breathe {
+    0%,
+    48%,
+    100% {
+      transform: translateY(2px) scaleX(0.95) scaleY(0.95);
+      opacity: 0.32;
+    }
+    24%,
+    76% {
+      transform: translateY(3px) scaleX(0.76) scaleY(0.8);
+      opacity: 0.18;
+    }
+  }
+
+  .d4-orig3d-rotor {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    animation: d4-monolith-orbit 10.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    will-change: transform;
+  }
+
+  .d4-orig3d-scene:hover .d4-orig3d-rotor {
+    animation-play-state: paused;
+  }
+
+  .d4-orig3d-static {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transform: rotateX(9deg) rotateY(-16deg);
+  }
+
+  .d4-orig3d-slice {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    backface-visibility: visible;
+  }
+
+  .d4-orig3d-floor-shadow {
+    width: 28px;
+    height: 5px;
+    border-radius: 9999px;
+    background: radial-gradient(ellipse at center, rgba(6, 8, 14, 0.55) 0%, transparent 72%);
+    filter: blur(2px);
+    pointer-events: none;
+    animation: d4-monolith-shadow-breathe 10.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+
+  .d4-orig3d-wordmark {
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.22em;
+    padding-left: 0.22em;
+    text-transform: uppercase;
+    color: var(--d4-m-word);
+    text-shadow: 0 1px 0 var(--d4-m-word-glow);
+  }
+
+  /* ── Frosted Optical Glass Overlays (Search Curtain / Drawers) ─────────── */
+  .d4-glass-overlay-panel {
+    background: var(--d4-overlay-bg);
+    backdrop-filter: blur(30px) saturate(185%);
+    -webkit-backdrop-filter: blur(30px) saturate(185%);
+    box-shadow:
+      inset 0 1px 0 0 var(--d4-overlay-rim),
+      0 28px 72px -18px rgba(10, 12, 18, 0.3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .d4-orig3d-rotor,
+    .d4-orig3d-floor-shadow {
+      animation: none;
+    }
+
+    .d4-orig3d-rotor {
+      transform: rotateX(8deg) rotateY(-14deg);
+    }
+
+    .d4-wing-caustic {
+      display: none;
+    }
+
+    .d4-glass-wing,
+    .d4-wing-link,
+    .d4-wing-btn,
+    .d4-wing-bag,
+    .d4-center-stage {
+      transition: none;
+    }
+  }
+}

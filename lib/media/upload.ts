@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 
@@ -22,10 +23,27 @@ export function detectImageExtension(buf: Buffer): "png" | "jpg" | "webp" | null
   return null;
 }
 
-export function resolveUploadDir(overrideDir?: string): string {
-  return path.resolve(
-    /*turbopackIgnore: true*/ overrideDir || process.env.UPLOAD_DIR || "./data/uploads",
+function isReadOnlyServerlessRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NETLIFY,
   );
+}
+
+export function resolveUploadDir(overrideDir?: string): string {
+  const configured = overrideDir?.trim() || process.env.UPLOAD_DIR?.trim();
+  if (configured) {
+    if (path.isAbsolute(configured)) return configured;
+    if (isReadOnlyServerlessRuntime()) {
+      return path.resolve(path.join(os.tmpdir(), "drip4"), configured);
+    }
+    return path.resolve(/*turbopackIgnore: true*/ configured);
+  }
+  if (isReadOnlyServerlessRuntime()) {
+    return path.join(os.tmpdir(), "drip4", "uploads");
+  }
+  return path.resolve(/*turbopackIgnore: true*/ "./data/uploads");
 }
 
 export async function processAndSaveImageUpload(

@@ -1,5 +1,9 @@
-import Link from "next/link";
-import { Drip4Logo } from "@/components/drip4-mark";
+import { Drip4Mark } from "@/components/drip4-mark";
+import BeamWordmarkFooter, {
+  type FooterColumn,
+  type FooterCredit,
+  type FooterSocial,
+} from "@/components/ui/beam-wordmark-footer";
 import type { HeaderCategory } from "@/components/site-header";
 import type { StorefrontContactInfo } from "@/lib/storefront/shell-data";
 
@@ -32,256 +36,124 @@ export function SiteFooter({
   enabledPaymentNames?: string[];
 }) {
   const extraPages = footerPages.filter((p) => !STANDARD_SLUGS.has(p.slug));
-  const hasSocial = Boolean(
-    contact?.social.facebook ||
-      contact?.social.instagram ||
-      contact?.social.tiktok ||
-      contact?.social.youtube,
-  );
-  const hasContactDetails = Boolean(
-    contact?.phone ||
-      contact?.whatsapp ||
-      contact?.email ||
-      contact?.hours ||
-      contact?.address ||
-      hasSocial,
-  );
+
+  // Only surface social links the store owner has actually configured.
+  const socials: FooterSocial[] = [];
+  if (contact?.social.instagram) {
+    socials.push({ label: "Instagram", href: contact.social.instagram, icon: "instagram" });
+  }
+  if (contact?.social.facebook) {
+    socials.push({ label: "Facebook", href: contact.social.facebook, icon: "facebook" });
+  }
+  if (contact?.social.tiktok) {
+    socials.push({ label: "TikTok", href: contact.social.tiktok, icon: "tiktok" });
+  }
+  if (contact?.social.youtube) {
+    socials.push({ label: "YouTube", href: contact.social.youtube, icon: "youtube" });
+  }
+
+  // Real studio facts & live payment methods only (no fabricated placeholder details).
+  const credits: FooterCredit[] = [
+    { lead: "Streetwear studio in ", label: "Sylhet, Bangladesh" },
+  ];
+
+  if (contact?.phone) {
+    credits.push({
+      lead: "Phone: ",
+      label: contact.phone,
+      href: `tel:${contact.phone}`,
+    });
+  }
+  if (contact?.whatsapp) {
+    credits.push({
+      lead: "Support: ",
+      label: "WhatsApp",
+      href: `https://wa.me/${contact.whatsapp.replace(/\D/g, "")}`,
+    });
+  }
+  if (contact?.email) {
+    credits.push({
+      lead: "Email: ",
+      label: contact.email,
+      href: `mailto:${contact.email}`,
+    });
+  }
+  if (contact?.hours) {
+    credits.push({ label: contact.hours });
+  }
+  if (contact?.address) {
+    credits.push({ label: contact.address });
+  }
+  if (enabledPaymentNames.length > 0) {
+    credits.push({
+      lead: "Payments: ",
+      label: enabledPaymentNames.join(" · "),
+    });
+  }
+
+  const columns: FooterColumn[] = [
+    {
+      title: "Shop",
+      links: [
+        { label: "Shop all", href: "/shop" },
+        ...categories.map((cat) => ({
+          label: cat.name,
+          href: `/shop/${cat.slug}`,
+        })),
+      ],
+    },
+    {
+      title: "Help",
+      links: [
+        { label: "Track order", href: "/orders/track" },
+        { label: "Delivery & returns", href: "/pages/shipping-returns" },
+        { label: "Size guide", href: "/size-guide" },
+        { label: "FAQ", href: "/pages/faq" },
+        { label: "Contact", href: "/pages/contact" },
+      ],
+    },
+    {
+      title: "Studio",
+      links: [
+        { label: "Home", href: "/" },
+        { label: "Our story", href: "/pages/about" },
+        { label: "Journal", href: "/blog" },
+        { label: "Account", href: "/account" },
+        { label: "Privacy policy", href: "/pages/privacy-policy" },
+        { label: "Terms", href: "/pages/terms" },
+        ...extraPages.map((pg) => ({
+          label: pg.title,
+          href: `/pages/${pg.slug}`,
+        })),
+      ],
+    },
+  ];
 
   return (
-    <footer className="border-t border-border/70 bg-background text-xs text-muted-foreground">
-      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Group 1: Shop */}
-          <div className="space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-foreground">
-              Shop
-            </p>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/shop" className="transition-colors hover:text-foreground">
-                  Shop all
-                </Link>
-              </li>
-              {categories.map((cat) => (
-                <li key={cat.slug}>
-                  <Link
-                    href={`/shop/${cat.slug}`}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {cat.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Group 2: Help */}
-          <div className="space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-foreground">
-              Help
-            </p>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/orders/track" className="transition-colors hover:text-foreground">
-                  Track order
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/pages/shipping-returns"
-                  className="transition-colors hover:text-foreground"
-                >
-                  Delivery and returns
-                </Link>
-              </li>
-              <li>
-                <Link href="/size-guide" className="transition-colors hover:text-foreground">
-                  Size guide
-                </Link>
-              </li>
-              <li>
-                <Link href="/pages/faq" className="transition-colors hover:text-foreground">
-                  FAQ
-                </Link>
-              </li>
-              <li>
-                <Link href="/pages/contact" className="transition-colors hover:text-foreground">
-                  Contact
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Group 3: About */}
-          <div className="space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-foreground">
-              About
-            </p>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/" className="transition-colors hover:text-foreground">
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link href="/pages/about" className="transition-colors hover:text-foreground">
-                  Our story
-                </Link>
-              </li>
-              <li>
-                <Link href="/blog" className="transition-colors hover:text-foreground">
-                  Journal
-                </Link>
-              </li>
-              <li>
-                <Link href="/pages/privacy-policy" className="transition-colors hover:text-foreground">
-                  Privacy policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/pages/terms" className="transition-colors hover:text-foreground">
-                  Terms
-                </Link>
-              </li>
-              <li>
-                <Link href="/account" className="transition-colors hover:text-foreground">
-                  Account
-                </Link>
-              </li>
-              {extraPages.map((pg) => (
-                <li key={pg.id}>
-                  <Link
-                    href={`/pages/${pg.slug}`}
-                    className="transition-colors hover:text-foreground"
-                  >
-                    {pg.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Group 4: Contact (strictly hides missing client facts) */}
-          <div className="space-y-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-foreground">
-              Contact
-            </p>
-            {hasContactDetails ? (
-              <ul className="space-y-2">
-                {contact?.phone && (
-                  <li>
-                    <a
-                      href={`tel:${contact.phone}`}
-                      className="transition-colors hover:text-foreground"
-                    >
-                      Phone: {contact.phone}
-                    </a>
-                  </li>
-                )}
-                {contact?.whatsapp && (
-                  <li>
-                    <a
-                      href={`https://wa.me/${contact.whatsapp.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="transition-colors hover:text-foreground"
-                    >
-                      WhatsApp support
-                    </a>
-                  </li>
-                )}
-                {contact?.email && (
-                  <li>
-                    <a
-                      href={`mailto:${contact.email}`}
-                      className="transition-colors hover:text-foreground"
-                    >
-                      {contact.email}
-                    </a>
-                  </li>
-                )}
-                {contact?.hours && <li>{contact.hours}</li>}
-                {contact?.address && <li>{contact.address}</li>}
-                {hasSocial && (
-                  <li className="flex flex-wrap gap-3 pt-1">
-                    {contact?.social.instagram && (
-                      <a
-                        href={contact.social.instagram}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="underline underline-offset-4 hover:text-foreground"
-                      >
-                        Instagram
-                      </a>
-                    )}
-                    {contact?.social.facebook && (
-                      <a
-                        href={contact.social.facebook}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="underline underline-offset-4 hover:text-foreground"
-                      >
-                        Facebook
-                      </a>
-                    )}
-                    {contact?.social.tiktok && (
-                      <a
-                        href={contact.social.tiktok}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="underline underline-offset-4 hover:text-foreground"
-                      >
-                        TikTok
-                      </a>
-                    )}
-                    {contact?.social.youtube && (
-                      <a
-                        href={contact.social.youtube}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="underline underline-offset-4 hover:text-foreground"
-                      >
-                        YouTube
-                      </a>
-                    )}
-                  </li>
-                )}
-              </ul>
-            ) : (
-              <p>
-                Questions about sizing or an order?{" "}
-                <Link href="/pages/contact" className="underline underline-offset-4 hover:text-foreground">
-                  Reach us here
-                </Link>
-                .
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Bottom row: Brand & Enabled Payment Methods only */}
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-6">
-          <div className="flex items-center gap-3">
-            <Link href="/" aria-label={`${storeName} Home`}>
-              <Drip4Logo compact />
-            </Link>
-            <span>© {storeName} · Dhaka, Bangladesh</span>
-          </div>
-
-          {enabledPaymentNames.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" aria-label="Accepted payment methods">
-              {enabledPaymentNames.map((name) => (
-                <span
-                  key={name}
-                  className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-foreground/80"
-                >
-                  {name}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </footer>
+    <BeamWordmarkFooter
+      brand={storeName}
+      wordmark={storeName}
+      company={`${storeName} · Sylhet, Bangladesh`}
+      year={2026}
+      socials={socials}
+      credits={credits}
+      columns={columns}
+      cut={0.04}
+      background="#09090b"
+      ink="#fafafa"
+      muted="#a1a1aa"
+      accent="#e4e4e7"
+      wordTop="#2c2c30"
+      wordFoot="#09090b"
+      wordWeight={700}
+      brandBadge={
+        <span className="inline-flex items-center gap-2.5 text-[#fafafa]">
+          <Drip4Mark className="size-7 shrink-0" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.28em] leading-none">
+            {storeName}
+          </span>
+        </span>
+      }
+    />
   );
 }

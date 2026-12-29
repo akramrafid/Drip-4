@@ -5,7 +5,15 @@ import type { HydratedCategory, HydratedProduct } from "@/lib/domain/catalog-ser
 export const DEFAULT_OG_IMAGE = "/lookbook/bredrin-hoodie-front.jpeg";
 
 export function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  const vercelHost =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
+  if (vercelHost) {
+    const normalized = /^https?:\/\//i.test(vercelHost) ? vercelHost : `https://${vercelHost}`;
+    return normalized.replace(/\/$/, "");
+  }
+  return "http://localhost:3000";
 }
 
 export function getMetadataBase(): URL {
@@ -100,14 +108,14 @@ const CMS_SEO_DEFAULTS: Record<string, { title: string; description: string }> =
       "Quick answers about DRIP 4 sizes, cash on delivery, bKash and Nagad payment, delivery time, exchanges and order tracking.",
   },
   about: {
-    title: "About DRIP 4 — Streetwear Studio in Dhaka | DRIP 4",
+    title: "About DRIP 4 — Streetwear Studio in Sylhet | DRIP 4",
     description:
-      "Learn about DRIP 4, our Dhaka streetwear studio, and how we design heavyweight hoodies, boxy full sleeves, and chunky knitwear.",
+      "Learn about DRIP 4, our Sylhet streetwear studio, and how we design heavyweight hoodies, boxy full sleeves, and chunky knitwear.",
   },
   contact: {
     title: "Contact DRIP 4 Support | DRIP 4",
     description:
-      "Get in touch with the DRIP 4 team in Dhaka for sizing help, order updates, delivery questions, and size exchanges.",
+      "Get in touch with the DRIP 4 team in Sylhet for sizing help, order updates, delivery questions, and size exchanges.",
   },
   "privacy-policy": {
     title: "Privacy Policy | DRIP 4",

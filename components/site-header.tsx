@@ -14,11 +14,12 @@ import {
   User,
   X,
 } from "lucide-react";
-import { Drip4Logo } from "@/components/drip4-mark";
+import { Drip4Logo3D } from "@/components/drip4-logo-3d";
 import { formatMoneyMinor } from "@/lib/domain/money";
 import type { HydratedCart } from "@/lib/domain/cart-service";
 import type { CompactSearchProduct, HydratedProduct } from "@/lib/domain/catalog-service";
 import type { StorefrontDeliverySummary } from "@/lib/storefront/shell-data";
+import "@/styles/glass-header.css";
 
 export interface HeaderCategory {
   id: string;
@@ -75,6 +76,25 @@ export function SiteHeader({
   const searchTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const bagTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const menuTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const leftCausticRef = React.useRef<HTMLDivElement | null>(null);
+  const rightCausticRef = React.useRef<HTMLDivElement | null>(null);
+
+  const moveCaustic = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (event.pointerType !== "mouse" || !ref.current) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    ref.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    ref.current.style.opacity = "0.9";
+  };
+
+  const hideCaustic = (ref: React.RefObject<HTMLDivElement | null>) => {
+    if (!ref.current) return;
+    ref.current.style.opacity = "0";
+  };
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -203,180 +223,193 @@ export function SiteHeader({
   return (
     <>
       {topBarMessage && (
-        <div className="w-full bg-foreground px-4 py-1.5 text-center text-[11px] font-medium tracking-[0.04em] text-background">
+        <div className="w-full border-b border-border/60 bg-foreground/[0.03] px-4 py-1.5 text-center text-[11px] font-medium tracking-[0.06em] text-foreground/75">
           {topBarMessage}
         </div>
       )}
 
       <header
-        data-scrolled={scrolled || undefined}
-        className={`sticky top-0 z-40 w-full transition-[background-color,border-color,box-shadow] duration-300 ${
-          scrolled || searchOpen
-            ? "border-b border-border/80 bg-background/90 shadow-[0_8px_30px_-20px_oklch(0.145_0_0/0.16)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80"
-            : "border-b border-border/45 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/65"
+        data-scrolled={scrolled || searchOpen ? "true" : undefined}
+        className={`d4-header-wrap pointer-events-none sticky top-0 z-40 w-full transition-[padding] duration-300 ease-out ${
+          scrolled
+            ? "px-3 pt-2 pb-1.5 sm:px-5 lg:px-8"
+            : "px-3 pt-3 pb-1.5 sm:px-5 sm:pt-3.5 lg:px-10"
         }`}
       >
-        <div className="mx-auto grid h-16 max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center px-4 sm:px-6 lg:h-[76px] lg:px-10">
-          {/* Left Zone: Real category links (Desktop) / Menu button (Mobile) */}
-          <div className="flex h-full items-center justify-self-start">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              aria-label="Open navigation menu"
-              aria-expanded={menuOpen}
-              onClick={() => {
-                setSearchOpen(false);
-                onBagOpenChange(false);
-                setMenuOpen(true);
-              }}
-              className="inline-flex h-11 min-w-11 items-center gap-2 rounded-full px-2 text-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+        <div className="mx-auto grid max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+          {/* LEFT WING: Smoked 3D Glass Navigation Slab (Desktop) / Smoked 3D Menu Slab (Mobile) */}
+          <div className="pointer-events-auto justify-self-start">
+            <div
+              onPointerMove={(e) => moveCaustic(leftCausticRef, e)}
+              onPointerLeave={() => hideCaustic(leftCausticRef)}
+              className="d4-glass-wing p-1 sm:p-1.5"
             >
-              <Menu className="size-[19px]" strokeWidth={1.6} />
-              <span className="hidden text-[13px] font-medium tracking-[-0.01em] sm:inline">
-                Menu
-              </span>
-            </button>
+              <div aria-hidden="true" className="d4-wing-sheen">
+                <div ref={leftCausticRef} className="d4-wing-caustic" />
+              </div>
 
-            <nav aria-label="Product categories" className="hidden h-full items-stretch gap-6 lg:flex">
+              <button
+                ref={menuTriggerRef}
+                type="button"
+                aria-label="Open navigation menu"
+                aria-expanded={menuOpen}
+                onClick={() => {
+                  setSearchOpen(false);
+                  onBagOpenChange(false);
+                  setMenuOpen(true);
+                }}
+                className="d4-wing-btn !h-9 !px-2.5 text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:!px-3 lg:hidden"
+              >
+                <Menu className="size-[17px]" strokeWidth={1.7} />
+                <span className="hidden text-[12.5px] font-medium sm:inline">Menu</span>
+              </button>
+
+              <nav
+                aria-label="Product categories"
+                className="hidden items-center gap-0.5 lg:flex"
+              >
+                <Link
+                  href="/shop"
+                  aria-current={activeCategory === "shop-all" ? "page" : undefined}
+                  data-active={activeCategory === "shop-all" ? "true" : undefined}
+                  className="d4-wing-link outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                >
+                  <span>Shop all</span>
+                  <span className="-mt-1.5 text-[9.5px] tabular-nums opacity-55">
+                    {String(categoryCounts.all ?? products.length).padStart(2, "0")}
+                  </span>
+                </Link>
+                {categories.slice(0, 4).map((category) => {
+                  const isActive = activeCategory === category.slug;
+                  const count = categoryCounts[category.slug] ?? 0;
+                  return (
+                    <Link
+                      key={category.slug}
+                      href={`/shop/${category.slug}`}
+                      aria-current={isActive ? "page" : undefined}
+                      data-active={isActive ? "true" : undefined}
+                      className="d4-wing-link outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                    >
+                      <span>{category.name}</span>
+                      <span className="-mt-1.5 text-[9.5px] tabular-nums opacity-55">
+                        {String(count).padStart(2, "0")}
+                      </span>
+                    </Link>
+                  );
+                })}
+                <span aria-hidden="true" className="d4-wing-divider mx-1 hidden xl:block" />
+                <Link
+                  href="/size-guide"
+                  className="d4-wing-link hidden outline-none focus-visible:ring-2 focus-visible:ring-white/60 xl:inline-flex"
+                >
+                  Size guide
+                </Link>
+              </nav>
+            </div>
+          </div>
+
+          {/* CENTER STAGE: Free-Floating Continuous 3D Animated Original DRIP 4 Logo */}
+          <div className="pointer-events-auto justify-self-center">
+            <div className="d4-center-stage">
               <Link
-                href="/shop"
-                aria-current={activeCategory === "shop-all" ? "page" : undefined}
-                className={`group relative inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
-                  activeCategory === "shop-all"
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
+                href="/"
+                aria-label="DRIP 4 Home"
+                className="inline-flex items-center justify-center rounded-xl px-1.5 py-0.5 outline-none transition-transform duration-150 active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Drip4Logo3D />
+              </Link>
+            </div>
+          </div>
+
+          {/* RIGHT WING: Smoked 3D Glass Utility Bar + Flush Machined Crystal Bag End-Cap */}
+          <div className="pointer-events-auto justify-self-end">
+            <div
+              onPointerMove={(e) => moveCaustic(rightCausticRef, e)}
+              onPointerLeave={() => hideCaustic(rightCausticRef)}
+              className="d4-glass-wing gap-0.5 p-1 sm:gap-1 sm:p-1.5"
+            >
+              <div aria-hidden="true" className="d4-wing-sheen">
+                <div ref={rightCausticRef} className="d4-wing-caustic" />
+              </div>
+
+              <button
+                ref={searchTriggerRef}
+                type="button"
+                aria-label="Search pieces"
+                aria-expanded={searchOpen}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onBagOpenChange(false);
+                  setSearchOpen((prev) => !prev);
+                }}
+                className={`d4-wing-btn !h-9 outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                  searchOpen ? "!bg-white/15 !text-white" : ""
                 }`}
               >
-                <span>Shop all</span>
-                <span className="-mt-2 text-[10px] tabular-nums text-muted-foreground/65">
-                  {String(categoryCounts.all ?? products.length).padStart(2, "0")}
+                <Search className="size-[15px] shrink-0" strokeWidth={1.75} />
+                <span className="hidden md:inline">Search</span>
+                <kbd className="d4-wing-keycap hidden xl:inline-flex">⌘K</kbd>
+              </button>
+
+              {auth?.isStaff && (
+                <>
+                  <span aria-hidden="true" className="d4-wing-divider hidden lg:block" />
+                  <Link
+                    href="/admin"
+                    className="d4-wing-btn hidden !h-9 !text-white outline-none focus-visible:ring-2 focus-visible:ring-white/60 lg:inline-flex"
+                  >
+                    <ShieldCheck className="size-3.5" strokeWidth={1.8} />
+                    <span>Admin</span>
+                  </Link>
+                </>
+              )}
+
+              <span aria-hidden="true" className="d4-wing-divider hidden sm:block" />
+
+              <Link
+                href="/account"
+                aria-label={auth?.user ? `Account (${auth.user.fullName})` : "Sign in or account"}
+                className="d4-wing-btn hidden !h-9 outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:inline-flex"
+              >
+                <User className="size-[15px] shrink-0" strokeWidth={1.75} />
+                <span className="hidden xl:inline">
+                  {auth?.user ? auth.user.fullName.split(" ")[0] : "Account"}
                 </span>
               </Link>
-              {categories.slice(0, 4).map((category) => {
-                const isActive = activeCategory === category.slug;
-                const count = categoryCounts[category.slug] ?? 0;
-                return (
-                  <Link
-                    key={category.slug}
-                    href={`/shop/${category.slug}`}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`group relative inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
-                      isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <span>{category.name}</span>
-                    <span className="-mt-2 text-[10px] tabular-nums text-muted-foreground/65">
-                      {String(count).padStart(2, "0")}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-0 -bottom-px h-[1.5px] origin-left bg-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                        isActive
-                          ? "scale-x-100"
-                          : "scale-x-0 group-hover:scale-x-100 group-hover:bg-foreground/35"
-                      }`}
-                    />
-                  </Link>
-                );
-              })}
-              <Link
-                href="/size-guide"
-                className="inline-flex items-center text-[13px] font-medium tracking-[-0.01em] text-muted-foreground transition-colors hover:text-foreground"
-              >
-                Size guide
-              </Link>
-            </nav>
-          </div>
 
-          {/* Center Zone: Architectural DRIP 4 Brand Lockup */}
-          <div className="justify-self-center">
-            <Link
-              href="/"
-              aria-label="DRIP 4 Home"
-              className="group inline-flex items-center justify-center rounded-lg px-3 py-1.5 outline-none transition-opacity duration-200 hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Drip4Logo />
-            </Link>
-          </div>
-
-          {/* Right Zone: Search · Account · BDT · Bag */}
-          <div className="flex items-center gap-1 justify-self-end sm:gap-2 lg:gap-3">
-            <button
-              ref={searchTriggerRef}
-              type="button"
-              aria-label="Search pieces"
-              aria-expanded={searchOpen}
-              onClick={() => {
-                setMenuOpen(false);
-                onBagOpenChange(false);
-                setSearchOpen((prev) => !prev);
-              }}
-              className={`group inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2.5 text-[13px] font-medium tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-3 ${
-                searchOpen
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              }`}
-            >
-              <Search className="size-[17px] shrink-0" strokeWidth={1.6} />
-              <span className="hidden md:inline">Search</span>
-              <kbd className="hidden rounded border border-border/80 bg-background/70 px-1.5 py-0.5 text-[10px] font-normal tracking-normal text-muted-foreground xl:inline-block">
-                ⌘K
-              </kbd>
-            </button>
-
-            {auth?.isStaff && (
-              <Link
-                href="/admin"
-                className="hidden h-9 items-center gap-1.5 rounded-full border border-border px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-muted lg:inline-flex"
-              >
-                <ShieldCheck className="size-3.5" strokeWidth={1.7} />
-                <span>Admin</span>
-              </Link>
-            )}
-
-            <Link
-              href="/account"
-              aria-label={auth?.user ? `Account (${auth.user.fullName})` : "Sign in or account"}
-              className="hidden h-10 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium tracking-[-0.01em] text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
-            >
-              <User className="size-[17px] shrink-0" strokeWidth={1.6} />
-              <span className="hidden xl:inline">
-                {auth?.user ? auth.user.fullName.split(" ")[0] : "Account"}
-              </span>
-            </Link>
-
-            <span
-              aria-label="Currency Bangladeshi Taka"
-              className="hidden select-none items-center gap-1 border-l border-border/70 pl-3 text-[12px] font-medium tracking-[0.04em] text-muted-foreground lg:inline-flex"
-            >
-              <span>BDT</span>
-              <span className="text-foreground/80">৳</span>
-            </span>
-
-            <button
-              ref={bagTriggerRef}
-              type="button"
-              aria-label={`Open shopping bag, ${bagCount} ${bagCount === 1 ? "item" : "items"}`}
-              aria-expanded={bagOpen}
-              onClick={() => {
-                setSearchOpen(false);
-                setMenuOpen(false);
-                onBagOpenChange(true);
-              }}
-              className="group inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2.5 text-[13px] font-medium tracking-[-0.01em] text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring sm:px-3"
-            >
-              <ShoppingBag className="size-[17px] shrink-0" strokeWidth={1.6} />
-              <span className="hidden sm:inline">Bag</span>
               <span
-                className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums transition-colors duration-200 ${
-                  bagCount > 0
-                    ? "bg-foreground text-background"
-                    : "bg-muted text-muted-foreground group-hover:text-foreground"
-                }`}
+                aria-label="Currency Bangladeshi Taka"
+                className="relative z-10 hidden select-none items-center gap-1 border-l border-white/12 pl-2.5 pr-1.5 text-[11px] font-medium tracking-[0.06em] text-white/60 xl:inline-flex"
               >
-                {bagCount}
+                <span>BDT</span>
+                <span className="text-white/90">৳</span>
               </span>
-            </button>
+
+              <button
+                ref={bagTriggerRef}
+                type="button"
+                aria-label={`Open shopping bag, ${bagCount} ${bagCount === 1 ? "item" : "items"}`}
+                aria-expanded={bagOpen}
+                onClick={() => {
+                  setSearchOpen(false);
+                  setMenuOpen(false);
+                  onBagOpenChange(true);
+                }}
+                className="d4-wing-bag !h-9 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-zinc-900"
+              >
+                <ShoppingBag className="size-[15px] shrink-0" strokeWidth={1.85} />
+                <span className="hidden sm:inline">Bag</span>
+                <span
+                  className={`inline-flex min-w-[19px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10.5px] font-bold leading-none tabular-nums transition-colors duration-200 ${
+                    bagCount > 0
+                      ? "bg-zinc-950 text-white"
+                      : "bg-zinc-950/12 text-zinc-900"
+                  }`}
+                >
+                  {bagCount}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -395,7 +428,7 @@ export function SiteHeader({
               onClick={() => setSearchOpen(false)}
               className="animate-in fade-in absolute inset-0 bg-foreground/25 backdrop-blur-sm [animation-duration:200ms] motion-reduce:animate-none"
             />
-            <div className="animate-in fade-in slide-in-from-top-2 relative z-10 w-full border-b border-border bg-background shadow-[0_24px_64px_-16px_oklch(0.145_0_0/0.2)] [animation-duration:220ms] motion-reduce:animate-none">
+            <div className="d4-glass-overlay-panel animate-in fade-in slide-in-from-top-2 relative z-10 mx-auto mt-2.5 w-[calc(100%-24px)] max-w-[1400px] rounded-[26px] border border-white/70 [animation-duration:220ms] motion-reduce:animate-none dark:border-white/15">
               <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
                 <div className="flex items-center gap-4 border-b border-foreground/20 pb-4 transition-colors focus-within:border-foreground">
                   <Search className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.6} />
@@ -574,10 +607,10 @@ export function SiteHeader({
               onClick={() => setMenuOpen(false)}
               className="animate-in fade-in absolute inset-0 bg-foreground/25 backdrop-blur-sm [animation-duration:200ms] motion-reduce:animate-none"
             />
-            <div className="animate-in slide-in-from-left relative z-10 flex h-full w-full max-w-[320px] flex-col border-r border-border bg-background shadow-[0_24px_64px_-12px_oklch(0.145_0_0/0.24)] [animation-duration:240ms] motion-reduce:animate-none">
+            <div className="d4-glass-overlay-panel animate-in slide-in-from-left relative z-10 flex h-full w-full max-w-[320px] flex-col border-r border-white/60 [animation-duration:240ms] motion-reduce:animate-none dark:border-white/12">
               <div className="flex h-16 items-center justify-between border-b border-border/70 px-5">
                 <Link href="/" onClick={() => setMenuOpen(false)}>
-                  <Drip4Logo compact />
+                  <Drip4Logo3D compact interactive={false} />
                 </Link>
                 <button
                   type="button"
@@ -700,7 +733,7 @@ export function SiteHeader({
               onClick={() => onBagOpenChange(false)}
               className="animate-in fade-in absolute inset-0 bg-foreground/25 backdrop-blur-sm [animation-duration:200ms] motion-reduce:animate-none"
             />
-            <div className="animate-in slide-in-from-right relative z-10 flex h-full w-full max-w-[420px] flex-col border-l border-border bg-background shadow-[-24px_0_64px_-16px_oklch(0.145_0_0/0.2)] [animation-duration:250ms] motion-reduce:animate-none">
+            <div className="d4-glass-overlay-panel animate-in slide-in-from-right relative z-10 flex h-full w-full max-w-[420px] flex-col border-l border-white/60 [animation-duration:250ms] motion-reduce:animate-none dark:border-white/12">
               <div className="flex h-16 items-center justify-between border-b border-border/80 px-6 lg:h-[76px]">
                 <div className="flex items-baseline gap-2.5">
                   <h2 className="text-base font-medium tracking-tight text-foreground">

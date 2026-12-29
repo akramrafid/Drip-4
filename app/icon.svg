@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="10" y1="0" x2="90" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27282f" />
+      <stop offset="48%" stop-color="#111216" />
+      <stop offset="100%" stop-color="#050507" />
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.2" />
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="94" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#dfe2ea" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="96" height="96" rx="22" fill="url(#bg)" stroke="url(#rim)" stroke-width="2" />
+  <g transform="translate(21 20) scale(0.6383)">
+    <path
+      d="M0 0H47A47 47 0 0 1 47 94V82.5A35.5 35.5 0 0 0 47 11.5H11.5V82.5H35V94H0V0Z"
+      fill="url(#mark)"
+    />
+    <path
+      d="M23.5 24H35V47H47V35H58.5V47H64.5V58.5H58.5V92.57A47 47 0 0 1 47 94V58.5H23.5V24Z"
+      fill="url(#mark)"
+    />
+  </g>
+</svg>

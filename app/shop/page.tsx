@@ -145,7 +145,7 @@ async function ShopContent({
         activeCategorySlug={null}
         heading="All Streetwear"
         intro={intro}
-        buyingGuide="Every DRIP 4 garment is stocked in sizes S, M, L, and XL and ships from Dhaka. Use the size, colour, and price filters above to narrow the collection, or visit our Size Guide before choosing a relaxed boxy fit."
+        buyingGuide="Every DRIP 4 garment is stocked in sizes S, M, L, and XL and ships from Sylhet. Use the size, colour, and price filters above to narrow the collection, or visit our Size Guide before choosing a relaxed boxy fit."
         faqs={faqs}
         currentPage={currentPage}
         totalPages={totalPages}

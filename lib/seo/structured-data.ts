@@ -77,7 +77,7 @@ export function buildHomeJsonLd(params: {
     onlineStore.address = {
       "@type": "PostalAddress",
       streetAddress: params.contact.address,
-      addressLocality: "Dhaka",
+      addressLocality: "Sylhet",
       addressCountry: "BD",
     };
   }

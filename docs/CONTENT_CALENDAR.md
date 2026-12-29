@@ -20,7 +20,7 @@ Each article answers one practical shopper question, links to one category and t
 |---|---|---|---|---|---|
 | 1 | `how-to-find-your-hoodie-size-with-a-tape-measure` | Published | `hoodies` | `chocolate-hoodie`, `bredrin-black-hoodie` | Step-by-step flat garment measurement guide in 3 steps + table |
 | 2 | `oversized-boxy-or-regular-which-fit-is-for-you` | Published | `full-sleeves` | `black-full-sleeve`, `white-full-sleeve` | Comparison table of regular vs boxy vs oversized cuts |
-| 3 | `what-gsm-means-for-a-dhaka-winter` | Published | `hoodies` | `chocolate-hoodie`, `blue-pullover-sweater` | Practical GSM weight table for November–February weather in Dhaka |
+| 3 | `what-gsm-means-for-a-bangladesh-winter` | Published | `hoodies` | `chocolate-hoodie`, `blue-pullover-sweater` | Practical GSM weight table for November–February weather in Sylhet & Bangladesh |
 | 4 | `how-to-wash-a-printed-hoodie-so-the-print-lasts` | Published | `hoodies` | `bredrin-black-hoodie`, `black-full-sleeve` | 5 numbered wash habits that protect screen prints and fleece |
 | 5 | `full-sleeve-or-hoodie-what-to-wear-november-to-february` | Published | `full-sleeves` | `white-full-sleeve`, `yellow-pullover-sweater` | Month-by-month layering guide for Bangladesh evenings |
 | 6 | `5-ways-to-style-a-chocolate-brown-hoodie` | Published | `hoodies` | `chocolate-hoodie`, `white-full-sleeve` | 5 outfit combinations pairing brown fleece with neutrals |
