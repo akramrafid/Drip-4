@@ -11,12 +11,25 @@ export class InventoryError extends Error {
   }
 }
 
+export type StockDeductionReason =
+  | "order_deduction"
+  | "order_reopen_deduction"
+  | "exchange_deduction";
+
+export type StockRestockReason =
+  | "order_cancel_restock"
+  | "order_refund_restock"
+  | "order_failed_restock"
+  | "order_expired_restock"
+  | "return_restock"
+  | "return_received_restock";
+
 export function deductVariantStockWithinTx(
   db: AppDb,
   input: {
     variantId: string;
     quantity: number;
-    reason: "order_deduction";
+    reason: StockDeductionReason;
     referenceId: string;
     actorUserId?: string | null;
     reservationSessionKey?: string | null;
@@ -227,7 +240,7 @@ export function restoreVariantStockWithinTx(
   input: {
     variantId: string;
     quantity: number;
-    reason: "order_cancel_restock" | "order_refund_restock" | "return_restock";
+    reason: StockRestockReason;
     referenceId: string;
     actorUserId?: string | null;
     note?: string;

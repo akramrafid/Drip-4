@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import {
   cartItems,
@@ -25,9 +25,16 @@ import { sendNotificationEvent } from "@/lib/adapters/notifications";
 import { resolvePaymentInitiation } from "@/lib/adapters/payments";
 import { recordAuditLog } from "./audit";
 import { ensureSeededOnce, getStoreSettingsMap } from "./catalog-service";
+import { getDhakaDayCompact } from "./dates";
 import { dispatchOutboundWebhook } from "./integrations-service";
-import { deductVariantStockWithinTx, restoreVariantStockWithinTx } from "./inventory";
+import { deductVariantStockWithinTx } from "./inventory";
 import { formatMoneyMinor } from "./money";
+import {
+  maybeAwardOrderLoyaltyPointsWithinTx,
+  restoreOrderStockWithinTx,
+  reverseOrderBenefitsWithinTx,
+} from "./order-benefits";
+import { validateOrderTransition } from "./order-state";
 import { maskName, maskPhone, normalizeBangladeshPhone } from "./phone";
 import { calculateAuthoritativeTotals, getEffectiveVariantPriceMinor } from "./pricing";
 import {
@@ -64,9 +71,11 @@ export interface PlaceOrderInput {
   reservationSessionKey?: string | null;
   customerNote?: string | null;
   idempotencyKey?: string | null;
+  expectedTotalMinor?: number | null;
   userId?: string | null;
   clearCartId?: string | null;
   actorUserId?: string | null;
+  orderNumberSuffixGenerator?: () => string;
 }
 
 export interface QuoteCheckoutInput {
@@ -206,19 +215,36 @@ export function quoteCheckout(input: QuoteCheckoutInput) {
 
 export class OrderError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  details?: Record<string, unknown>;
+  constructor(message: string, status = 400, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
-function generateOrderNumber(): string {
-  const d = new Date();
-  const ymd = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(
-    d.getUTCDate(),
-  ).padStart(2, "0")}`;
-  const rand = crypto.randomBytes(2).toString("hex").toUpperCase();
-  return `D4-${ymd}-${rand}`;
+const ORDER_NUMBER_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+export function randomOrderSuffix(length = 6): string {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += ORDER_NUMBER_ALPHABET[bytes[i] % ORDER_NUMBER_ALPHABET.length];
+  }
+  return out;
+}
+
+export function generateOrderNumber(
+  now = new Date(),
+  suffixGenerator: () => string = randomOrderSuffix,
+): string {
+  const ymd = getDhakaDayCompact(now);
+  return `D4-${ymd}-${suffixGenerator()}`;
+}
+
+export function normalizePaymentReference(raw: string | null | undefined): string | null {
+  const cleaned = raw?.trim().replace(/\s+/g, "").toUpperCase() ?? "";
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 export function getActiveShippingZones() {
@@ -307,9 +333,26 @@ export function placeOrder(input: PlaceOrderInput) {
     if (!pmRow || !pmRow.isEnabled) {
       throw new OrderError("Selected payment method is unavailable.", 400);
     }
+    const normalizedRef = normalizePaymentReference(input.paymentReference);
+    if (normalizedRef) {
+      const existingRef = db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.paymentMethodCode, pmRow.code),
+            eq(orders.paymentReference, normalizedRef),
+          ),
+        )
+        .get();
+      if (existingRef) {
+        throw new OrderError("This TrxID was already used.", 409);
+      }
+    }
+
     const paymentInit = resolvePaymentInitiation({
       methodCode: input.paymentMethodCode,
-      paymentReference: input.paymentReference,
+      paymentReference: normalizedRef,
     });
 
     // 4. Resolve authoritative product/variant prices from DB (merge duplicate variant IDs)
@@ -434,9 +477,41 @@ export function placeOrder(input: PlaceOrderInput) {
       );
     }
 
-    // 7. Create Order & deduct inventory atomically
+    // Task 2.5: Confirm shopper saw the exact current server total before placing
+    if (
+      input.expectedTotalMinor !== undefined &&
+      input.expectedTotalMinor !== null &&
+      totals.totalMinor !== input.expectedTotalMinor
+    ) {
+      throw new OrderError(
+        `Your order total changed to ${formatMoneyMinor(totals.totalMinor)}. Please review and confirm.`,
+        409,
+        {
+          code: "TOTAL_MISMATCH",
+          updatedTotalMinor: totals.totalMinor,
+          totals,
+        },
+      );
+    }
+
+    // 7. Create Order with collision-safe 6-char order number (up to 5 retries) & deduct inventory atomically
     const orderId = crypto.randomUUID();
-    const orderNumber = generateOrderNumber();
+    let orderNumber = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = generateOrderNumber(now, input.orderNumberSuffixGenerator);
+      const clash = db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.orderNumber, candidate))
+        .get();
+      if (!clash) {
+        orderNumber = candidate;
+        break;
+      }
+    }
+    if (!orderNumber) {
+      throw new OrderError("Could not allocate a unique order number. Please try again.", 503);
+    }
     const lowStockAlerts: {
       sku: string;
       productName: string;
@@ -469,6 +544,15 @@ export function placeOrder(input: PlaceOrderInput) {
     // If gift card covered the entire balance, mark order paid automatically
     const coveredByGiftCard = totals.giftCardMinor > 0 && totals.totalMinor === 0;
 
+    // Task 2.2: Compute pending loyalty points — awarded ONLY after delivery & payment
+    const pendingEarnedPoints =
+      input.userId && loyaltyCfg.enabled && totals.subtotalMinor > 0
+        ? Math.floor(
+            Math.max(0, totals.subtotalMinor - totals.discountMinor - totals.loyaltyDiscountMinor) /
+              (loyaltyCfg.earnBdtPerPoint * 100),
+          )
+        : 0;
+
     db.insert(orders)
       .values({
         id: orderId,
@@ -483,7 +567,7 @@ export function placeOrder(input: PlaceOrderInput) {
         fulfillmentStatus: "unfulfilled",
         paymentMethodCode: pmRow.code,
         paymentMethodName: pmRow.name,
-        paymentReference: input.paymentReference?.trim() || null,
+        paymentReference: normalizedRef,
         shippingZoneId: zone.id,
         shippingMethodName: zone.name,
         shippingAddressJson: JSON.stringify(input.shippingAddress),
@@ -494,8 +578,14 @@ export function placeOrder(input: PlaceOrderInput) {
         taxMinor: totals.taxMinor,
         giftCardCode: totals.giftCardMinor > 0 && giftCardRow ? giftCardRow.code : null,
         giftCardMinor: totals.giftCardMinor,
+        giftCardRefundedMinor: 0,
         loyaltyPointsRedeemed,
         loyaltyDiscountMinor: totals.loyaltyDiscountMinor,
+        loyaltyPointsPending: pendingEarnedPoints,
+        loyaltyPointsAwardedAt: null,
+        benefitsReversedAt: null,
+        deliveredAt: null,
+        exchangeOfOrderId: null,
         refundedMinor: 0,
         totalMinor: totals.totalMinor,
         couponCode: totals.couponCodeApplied,
@@ -516,7 +606,7 @@ export function placeOrder(input: PlaceOrderInput) {
       });
     }
 
-    // Deduct redeemed loyalty points & award earned points for signed-in buyers
+    // Deduct redeemed loyalty points (earned points wait until delivered & paid)
     if (input.userId && loyaltyPointsRedeemed > 0) {
       applyLoyaltyDeltaWithinTx(db, {
         userId: input.userId,
@@ -524,20 +614,6 @@ export function placeOrder(input: PlaceOrderInput) {
         pointsDelta: -loyaltyPointsRedeemed,
         reason: `Redeemed on order ${orderNumber}`,
       });
-    }
-    if (input.userId && loyaltyCfg.enabled && totals.subtotalMinor > 0) {
-      const earnedPoints = Math.floor(
-        Math.max(0, totals.subtotalMinor - totals.discountMinor - totals.loyaltyDiscountMinor) /
-          (loyaltyCfg.earnBdtPerPoint * 100),
-      );
-      if (earnedPoints > 0) {
-        applyLoyaltyDeltaWithinTx(db, {
-          userId: input.userId,
-          orderId,
-          pointsDelta: earnedPoints,
-          reason: `Earned from order ${orderNumber}`,
-        });
-      }
     }
 
     // 8. Save immutable line item snapshots
@@ -810,6 +886,7 @@ export function updateOrderAdmin(params: {
   paymentStatus?: PaymentStatus;
   fulfillmentStatus?: FulfillmentStatus;
   restockOnCancelOrRefund?: boolean;
+  fromReturnRequest?: boolean;
   note?: string;
   noteVisibleToCustomer?: boolean;
   shipment?: {
@@ -833,53 +910,104 @@ export function updateOrderAdmin(params: {
     const nextStatus = params.status ?? existing.status;
     const nextPayment = params.paymentStatus ?? existing.paymentStatus;
     let nextFulfillment = params.fulfillmentStatus ?? existing.fulfillmentStatus;
-    let restockedAt = existing.restockedAt;
 
+    if (params.shipment && !params.fulfillmentStatus) {
+      nextFulfillment = "shipped";
+    }
     if (nextStatus === "cancelled" && !params.fulfillmentStatus) {
       nextFulfillment = "cancelled";
     }
+    if (
+      (existing.status === "cancelled" || existing.status === "failed") &&
+      nextStatus === "processing" &&
+      !params.fulfillmentStatus
+    ) {
+      nextFulfillment = "unfulfilled";
+    }
 
-    // Idempotent stock restoration on cancel or refund
-    const shouldRestock =
-      (params.restockOnCancelOrRefund ?? true) &&
-      !existing.restockedAt &&
-      (nextStatus === "cancelled" || nextStatus === "refunded" || nextPayment === "refunded");
+    // Task 2.6: Strict order state machine validation
+    const transition = validateOrderTransition({
+      current: {
+        status: existing.status,
+        paymentStatus: existing.paymentStatus,
+        fulfillmentStatus: existing.fulfillmentStatus,
+      },
+      next: {
+        status: nextStatus,
+        paymentStatus: nextPayment,
+        fulfillmentStatus: nextFulfillment,
+      },
+      actorRole: params.actor.role,
+      fromReturnRequest: params.fromReturnRequest,
+    });
 
-    if (shouldRestock) {
-      const items = db
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, existing.id))
-        .all();
+    if (!transition.ok) {
+      throw new OrderError(transition.reason || "Order status transition is not allowed.", 400);
+    }
+
+    let restockedAt = existing.restockedAt;
+    let deliveredAt = existing.deliveredAt;
+    let didRestock = false;
+
+    // Task 2.6: Re-opening a cancelled/failed order MUST re-deduct stock atomically
+    if (transition.isReopen) {
+      if (existing.restockedAt) {
+        const items = db
+          .select()
+          .from(orderItems)
+          .where(eq(orderItems.orderId, existing.id))
+          .all();
+        for (const item of items) {
+          if (!item.variantId) continue;
+          deductVariantStockWithinTx(db, {
+            variantId: item.variantId,
+            quantity: item.quantity,
+            reason: "order_reopen_deduction",
+            referenceId: existing.id,
+            actorUserId: params.actor.id,
+            note: `Re-opened order ${existing.orderNumber}`,
+          });
+        }
+        restockedAt = null;
+      }
+    }
+
+    // Idempotent stock restoration + benefit reversal on cancel, failed, or full refund
+    const isCancelOrFailOrRefund =
+      nextStatus === "cancelled" ||
+      nextStatus === "failed" ||
+      nextStatus === "refunded" ||
+      nextPayment === "refunded";
+
+    if ((params.restockOnCancelOrRefund ?? true) && isCancelOrFailOrRefund && !restockedAt) {
       const reason =
         nextStatus === "refunded" || nextPayment === "refunded"
           ? "order_refund_restock"
-          : "order_cancel_restock";
+          : nextStatus === "failed"
+            ? "order_failed_restock"
+            : "order_cancel_restock";
+      didRestock = restoreOrderStockWithinTx(db, {
+        orderId: existing.id,
+        reason,
+        actorUserId: params.actor.id,
+        note: `Restocked from order ${existing.orderNumber} (${nextStatus})`,
+      });
+      if (didRestock) restockedAt = now;
+    }
 
-      for (const item of items) {
-        if (!item.variantId) continue;
-        restoreVariantStockWithinTx(db, {
-          variantId: item.variantId,
-          quantity: item.quantity,
-          reason,
-          referenceId: existing.id,
-          actorUserId: params.actor.id,
-          note: `Restocked from order ${existing.orderNumber} (${nextStatus})`,
-        });
-      }
-      restockedAt = now;
+    if (isCancelOrFailOrRefund) {
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: existing.id,
+        reason: nextStatus,
+        actorUserId: params.actor.id,
+      });
+    }
 
-      db.insert(orderEvents)
-        .values({
-          id: crypto.randomUUID(),
-          orderId: existing.id,
-          type: "status_change",
-          message: `Inventory automatically restored for ${existing.orderNumber}.`,
-          visibleToCustomer: false,
-          actorUserId: params.actor.id,
-          createdAt: now,
-        })
-        .run();
+    if (
+      !deliveredAt &&
+      (nextFulfillment === "delivered" || nextStatus === "completed")
+    ) {
+      deliveredAt = now;
     }
 
     db.update(orders)
@@ -888,10 +1016,14 @@ export function updateOrderAdmin(params: {
         paymentStatus: nextPayment,
         fulfillmentStatus: nextFulfillment,
         restockedAt,
+        deliveredAt,
         updatedAt: now,
       })
       .where(eq(orders.id, existing.id))
       .run();
+
+    // Task 2.2: Grant pending loyalty points once delivered and paid
+    maybeAwardOrderLoyaltyPointsWithinTx(db, existing.id);
 
     if (nextStatus !== existing.status) {
       db.insert(orderEvents)
@@ -958,17 +1090,13 @@ export function updateOrderAdmin(params: {
           trackingNumber: params.shipment.trackingNumber.trim(),
           trackingUrl: params.shipment.trackingUrl?.trim() || null,
           status: "dispatched",
+          needsChecking: false,
           dispatchedAt: now,
           deliveredAt: null,
           note: params.shipment.note?.trim() || null,
           createdAt: now,
           updatedAt: now,
         })
-        .run();
-
-      db.update(orders)
-        .set({ fulfillmentStatus: "shipped", updatedAt: now })
-        .where(eq(orders.id, existing.id))
         .run();
 
       db.insert(orderEvents)
@@ -996,7 +1124,8 @@ export function updateOrderAdmin(params: {
         status: nextStatus,
         paymentStatus: nextPayment,
         fulfillmentStatus: nextFulfillment,
-        restocked: shouldRestock,
+        restocked: didRestock,
+        reopened: transition.isReopen,
       },
     });
 
@@ -1045,4 +1174,86 @@ export function updateOrderAdmin(params: {
   });
 
   return updated.order;
+}
+
+/**
+ * Task 2.7: Automatically cancels unpaid online checkout orders older than
+ * `unpaid_order_expiry_minutes` (default 30), restoring stock and reversing benefits.
+ */
+export function cancelExpiredUnpaidOrders(options?: {
+  now?: Date;
+  expiryMinutesOverride?: number;
+}): { cancelledOrderIds: string[] } {
+  const settings = getStoreSettingsMap();
+  const expiryMinutes = Math.max(
+    1,
+    options?.expiryMinutesOverride ??
+      (Number(settings.unpaid_order_expiry_minutes || 30) || 30),
+  );
+  const now = options?.now ?? new Date();
+  const nowIso = now.toISOString();
+  const cutoffIso = new Date(now.getTime() - expiryMinutes * 60 * 1000).toISOString();
+
+  const sqlite = getSqlite();
+  const db = getDb();
+
+  const expiredRows = db
+    .select({ id: orders.id, orderNumber: orders.orderNumber })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, "pending_payment"),
+        eq(orders.paymentStatus, "unpaid"),
+        lte(orders.createdAt, cutoffIso),
+      ),
+    )
+    .all();
+
+  const cancelledOrderIds: string[] = [];
+
+  for (const row of expiredRows) {
+    sqlite.transaction(() => {
+      const current = db.select().from(orders).where(eq(orders.id, row.id)).get();
+      if (!current || current.status !== "pending_payment" || current.paymentStatus !== "unpaid") {
+        return;
+      }
+
+      restoreOrderStockWithinTx(db, {
+        orderId: current.id,
+        reason: "order_expired_restock",
+        actorUserId: null,
+        note: `Unpaid online order ${current.orderNumber} expired after ${expiryMinutes} minutes`,
+      });
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: current.id,
+        reason: "expired_unpaid",
+        actorUserId: null,
+      });
+
+      db.update(orders)
+        .set({
+          status: "cancelled",
+          fulfillmentStatus: "cancelled",
+          updatedAt: nowIso,
+        })
+        .where(eq(orders.id, current.id))
+        .run();
+
+      db.insert(orderEvents)
+        .values({
+          id: crypto.randomUUID(),
+          orderId: current.id,
+          type: "status_change",
+          message: `Order cancelled automatically because online payment was not completed within ${expiryMinutes} minutes.`,
+          visibleToCustomer: true,
+          actorUserId: null,
+          createdAt: nowIso,
+        })
+        .run();
+
+      cancelledOrderIds.push(current.id);
+    }).immediate();
+  }
+
+  return { cancelledOrderIds };
 }

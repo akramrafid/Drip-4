@@ -3,6 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import { orderEvents, orders, paymentAttempts, paymentMethods } from "@/db/schema";
 import { redactSensitiveData } from "@/lib/domain/audit";
+import {
+  maybeAwardOrderLoyaltyPointsWithinTx,
+  restoreOrderStockWithinTx,
+  reverseOrderBenefitsWithinTx,
+} from "@/lib/domain/order-benefits";
 
 export interface PaymentInitiationResult {
   initialOrderStatus: "pending_payment" | "processing" | "on_hold";
@@ -231,20 +236,43 @@ export function processSignedPaymentWebhook(params: {
     } else if (parsed.status === "failed" && order.paymentStatus !== "paid") {
       nextPaymentStatus = "failed";
       nextOrderStatus = "failed";
+      // Task 2.7 & 2.1: Restore stock and reverse benefits idempotently on failed online payment
+      restoreOrderStockWithinTx(db, {
+        orderId: order.id,
+        reason: "order_failed_restock",
+        actorUserId: null,
+        note: `Payment failed via ${params.provider} for ${order.orderNumber}`,
+      });
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: order.id,
+        reason: "payment_failed",
+        actorUserId: null,
+      });
     } else if (parsed.status === "refunded") {
       nextPaymentStatus = "refunded";
       nextOrderStatus = "refunded";
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: order.id,
+        reason: "webhook_refund",
+        actorUserId: null,
+      });
     }
 
     db.update(orders)
       .set({
         status: nextOrderStatus,
         paymentStatus: nextPaymentStatus,
+        ...(nextOrderStatus === "failed" ? { fulfillmentStatus: "cancelled" as const } : {}),
         paymentReference: parsed.transactionRef ?? order.paymentReference,
         updatedAt: now,
       })
       .where(eq(orders.id, order.id))
       .run();
+
+    // Task 2.2: If already delivered and payment just succeeded, grant pending loyalty points
+    if (nextPaymentStatus === "paid") {
+      maybeAwardOrderLoyaltyPointsWithinTx(db, order.id);
+    }
 
     db.insert(orderEvents)
       .values({

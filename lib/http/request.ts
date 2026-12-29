@@ -173,11 +173,17 @@ function mapDatabaseConstraintError(err: unknown): { message: string; status: nu
   if (rawMessage.includes("shipping_zones.code")) {
     return { message: "This shipping zone code already exists.", status: 409 };
   }
+  if (rawMessage.includes("orders.payment_method_code") || rawMessage.includes("orders_payment_ref_unique")) {
+    return { message: "This TrxID was already used.", status: 409 };
+  }
 
   return { message: "Could not save because of a conflicting value.", status: 409 };
 }
 
 export function handleApiError(err: unknown): NextResponse {
+  if (err instanceof OrderError && err.details) {
+    return NextResponse.json({ error: err.message, ...err.details }, { status: err.status });
+  }
   if (
     err instanceof AuthError ||
     err instanceof IntegrationError ||
