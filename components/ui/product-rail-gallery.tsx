@@ -41,6 +41,7 @@ export interface ClothingRailHeroProps extends React.ComponentProps<"section"> {
   items: RailGarment[];
   eyebrow?: string;
   heading?: string;
+  headingLevel?: "h1" | "h2";
   /** Shown under the rail while nothing is turned to the front. */
   caption?: string;
   /** Call to action rendered under the caption. */
@@ -747,6 +748,7 @@ export function ClothingRailHero({
   items,
   eyebrow,
   heading,
+  headingLevel = "h2",
   caption,
   action,
   autoplay = false,
@@ -1184,8 +1186,21 @@ export function ClothingRailHero({
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" style={{ background: "radial-gradient(120% 70% at 18% 0%, color-mix(in oklab, var(--color-foreground) 7%, transparent), transparent 62%), linear-gradient(to bottom, transparent 55%, color-mix(in oklab, var(--color-foreground) 5%, transparent))" }} />
       {(eyebrow || heading) && (
         <header className="relative z-10 flex flex-col items-center gap-2 px-6 pt-8 text-center">
-          {eyebrow && <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-muted-foreground">{eyebrow}</p>}
-          {heading && <h2 className="text-balance text-2xl font-medium tracking-tight sm:text-3xl">{heading}</h2>}
+          {eyebrow && (
+            <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
+              {eyebrow}
+            </p>
+          )}
+          {heading &&
+            (headingLevel === "h1" ? (
+              <h1 className="max-w-[28ch] text-balance text-2xl font-medium tracking-tight sm:text-3xl">
+                {heading}
+              </h1>
+            ) : (
+              <h2 className="text-balance text-2xl font-medium tracking-tight sm:text-3xl">
+                {heading}
+              </h2>
+            ))}
         </header>
       )}
 

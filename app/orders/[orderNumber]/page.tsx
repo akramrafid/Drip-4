@@ -7,17 +7,12 @@ import { getDb } from "@/db";
 import { paymentMethods, productVariants } from "@/db/schema";
 import { StoreShell } from "@/components/store-shell";
 import { OrderConfirmationClient } from "@/components/order-confirmation-client";
-import {
-  getStoreSettingsMap,
-  listAllCategories,
-  listPublishedProducts,
-} from "@/lib/domain/catalog-service";
-import { listPublishedFooterPages } from "@/lib/domain/cms-service";
 import { getOrderByNumberAndAccessKey } from "@/lib/domain/orders-service";
 import {
   extractMerchantNumber,
   paymentActionLabelForType,
 } from "@/lib/domain/payments-config";
+import { getStorefrontShellData } from "@/lib/storefront/shell-data";
 
 export const metadata: Metadata = {
   title: "Order Confirmation — DRIP 4",
@@ -62,22 +57,19 @@ async function OrderConfirmationContent({
     );
   }
 
-  const products = listPublishedProducts();
-  const categories = listAllCategories()
-    .filter((c) => c.isVisible)
-    .map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
-  const settings = getStoreSettingsMap();
-  const footerPages = listPublishedFooterPages();
+  const shell = getStorefrontShellData();
 
   return (
     <StoreShell
-      products={products}
-      categories={categories}
-      announcementBar={settings.announcement_bar}
-      storeName={settings.store_name}
-      contactEmail={settings.contact_email}
-      footerPages={footerPages}
-      themePreset={settings.theme_preset}
+      products={shell.products}
+      categories={shell.categories}
+      announcementBar={shell.settings.announcement_bar}
+      deliverySummary={shell.deliverySummary}
+      contact={shell.contact}
+      enabledPaymentNames={shell.enabledPaymentNames}
+      storeName={shell.settings.store_name}
+      footerPages={shell.footerPages}
+      themePreset={shell.settings.theme_preset}
     >
       <OrderConfirmationClient
         order={order}
@@ -93,10 +85,10 @@ async function OrderConfirmationContent({
             : null
         }
         support={{
-          phone: settings.support_phone || "",
-          whatsapp: settings.whatsapp_number || "",
-          email: settings.contact_email || "",
-          returnWindowDays: Number(settings.return_window_days || 7) || 7,
+          phone: shell.contact.phone,
+          whatsapp: shell.contact.whatsapp,
+          email: shell.contact.email,
+          returnWindowDays: shell.deliverySummary.returnWindowDays,
         }}
         exchangeSizesByProductId={exchangeSizesByProductId}
       />

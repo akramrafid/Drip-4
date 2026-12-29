@@ -327,7 +327,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
               { id: "login", label: "Sign in" },
               { id: "register", label: "Create account" },
               { id: "forgot", label: "Forgot password" },
-              { id: "reset", label: "Reset token" },
+              { id: "reset", label: "New password" },
             ] as const
           ).map((item) => (
             <button
@@ -409,7 +409,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
 
           {mode === "login" && mfaPrompt && (
             <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
-              6-Digit Authenticator Code (TOTP MFA)
+              6-digit login code
               <input
                 required
                 inputMode="numeric"
@@ -424,7 +424,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
           {mode === "reset" && (
             <>
               <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-                Reset Token
+                Reset code
                 <input
                   required
                   value={resetToken}
@@ -569,6 +569,26 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                         <span className="text-sm font-semibold tabular-nums">
                           {formatMoneyMinor(o.totalMinor)}
                         </span>
+                        {o.fulfillmentStatus === "unfulfilled" &&
+                          o.status !== "cancelled" &&
+                          o.status !== "failed" &&
+                          o.status !== "refunded" &&
+                          o.status !== "completed" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/api/account/orders/${o.id}/cancel`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({}),
+                                });
+                                if (res.ok) await loadAccountData();
+                              }}
+                              className="rounded-full border border-destructive/40 px-3 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                            >
+                              Cancel order
+                            </button>
+                          )}
                         {(o.fulfillmentStatus === "delivered" || o.status === "completed") && (
                           <button
                             type="button"
@@ -848,11 +868,11 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
               <div>
                 <h2 className="inline-flex items-center gap-2 text-base font-medium">
                   <KeyRound className="size-4" />
-                  Authenticator App MFA (TOTP)
+                  Extra login step
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Protect your {auth.isStaff ? "admin" : "customer"} account with RFC 6238 6-digit
-                  codes (Google Authenticator, 1Password, Authy).
+                  Use a 6-digit code from an app on your phone (Google Authenticator, 1Password, or
+                  Authy).
                 </p>
               </div>
               <span className="rounded-full border border-border px-3 py-1 text-xs font-medium">
@@ -868,7 +888,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                 onClick={handleBeginMfa}
                 className="mt-4 rounded-full bg-foreground px-4 py-2 text-xs font-medium text-background"
               >
-                Set up TOTP MFA
+                Turn on extra login step
               </button>
             )}
 
@@ -908,7 +928,7 @@ export function AccountClient({ initialResetToken = "" }: { initialResetToken?: 
                 onClick={handleDisableMfa}
                 className="mt-4 rounded-full border border-destructive/40 px-4 py-2 text-xs font-medium text-destructive hover:bg-destructive/10"
               >
-                Disable TOTP MFA
+                Turn off extra login step
               </button>
             )}
           </div>

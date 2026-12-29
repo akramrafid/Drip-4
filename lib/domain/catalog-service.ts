@@ -31,6 +31,11 @@ export interface HydratedVariant {
   inStock: boolean;
 }
 
+export interface FaqEntry {
+  question: string;
+  answer: string;
+}
+
 export interface HydratedProduct {
   id: string;
   slug: string;
@@ -58,11 +63,37 @@ export interface HydratedProduct {
   frontImage: string | null;
   backImage: string | null;
   sideImage: string | null;
+  fabric: string | null;
+  gsm: number | null;
+  care: string | null;
+  fitNote: string | null;
+  madeIn: string | null;
+  modelNote: string | null;
+  faq: FaqEntry[];
+  styleGroup: string | null;
+  sizeChartId: string | null;
+  videoUrl: string | null;
   gallery: { id: string; src: string; alt: string; label?: string }[];
   variants: HydratedVariant[];
   totalStock: number;
   seoTitle: string | null;
   seoDescription: string | null;
+}
+
+export interface HydratedCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  intro: string | null;
+  body: string | null;
+  faq: FaqEntry[];
+  imageUrl: string | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  sortOrder: number;
+  isVisible: boolean;
+  updatedAt: string;
 }
 
 export function ensureSeededOnce(): void {
@@ -156,6 +187,23 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
     } catch {
       details = [];
     }
+    let faq: FaqEntry[] = [];
+    if (p.faqJson) {
+      try {
+        const parsedFaq = JSON.parse(p.faqJson);
+        if (Array.isArray(parsedFaq)) {
+          faq = parsedFaq.filter(
+            (x): x is FaqEntry =>
+              typeof x === "object" &&
+              x !== null &&
+              typeof (x as FaqEntry).question === "string" &&
+              typeof (x as FaqEntry).answer === "string",
+          );
+        }
+      } catch {
+        faq = [];
+      }
+    }
     const totalStock = vars.reduce((s, v) => s + (v.isActive ? Math.max(0, v.stockQuantity) : 0), 0);
 
     return {
@@ -185,6 +233,16 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
       frontImage: p.frontImage,
       backImage: p.backImage,
       sideImage: p.sideImage,
+      fabric: p.fabric,
+      gsm: p.gsm,
+      care: p.care,
+      fitNote: p.fitNote,
+      madeIn: p.madeIn,
+      modelNote: p.modelNote,
+      faq,
+      styleGroup: p.styleGroup,
+      sizeChartId: p.sizeChartId,
+      videoUrl: p.videoUrl,
       gallery: media.map((m) => ({
         id: m.id,
         src: m.url,
@@ -219,6 +277,41 @@ export function listAllCategories() {
     .from(categories)
     .orderBy(asc(categories.sortOrder), asc(categories.name))
     .all();
+}
+
+export function getVisibleCategoryBySlug(slug: string): HydratedCategory | null {
+  ensureSeededOnce();
+  const db = getDb();
+  const row = db
+    .select()
+    .from(categories)
+    .where(eq(categories.slug, slug))
+    .get();
+  if (!row || !row.isVisible) return null;
+  let faq: FaqEntry[] = [];
+  if (row.faqJson) {
+    try {
+      const parsed = JSON.parse(row.faqJson);
+      if (Array.isArray(parsed)) faq = parsed;
+    } catch {
+      faq = [];
+    }
+  }
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    intro: row.intro,
+    body: row.body,
+    faq,
+    imageUrl: row.imageUrl,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    sortOrder: row.sortOrder,
+    isVisible: row.isVisible,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export function getPublishedProductBySlug(slug: string): HydratedProduct | null {

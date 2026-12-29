@@ -70,6 +70,42 @@ export function seedDatabase(options?: {
 
   // 2. Seed categories (idempotent by slug)
   const catIdBySlug = new Map<string, string>();
+  const categoryMeta: Record<
+    string,
+    { intro: string; body: string; imageUrl: string; seoTitle: string; seoDescription: string }
+  > = {
+    hoodies: {
+      intro:
+        "Streetwear hoodies from Dhaka, made to be noticed. Pick the heavyweight chocolate fleece hoodie with a 4 stitched on the back, or the black Bredrin hoodie with red shoulder panels and a front pocket. Sizes S to XL. Order today and pay cash on delivery.",
+      body:
+        "Every DRIP 4 hoodie is cut for an easy, structured streetwear drape. Choose the Chocolate Hoodie for heavyweight fleece, a rolled raw-edge hem, and tonal stitched back 4 detailing, or the Bredrin Black Hoodie for crisp red shoulder panels and a kangaroo pocket. All hoodies ship from Dhaka in sizes S to XL with cash on delivery across Bangladesh and size exchanges available after delivery.",
+      imageUrl: "/lookbook/chocolate-hoodie-back.jpeg",
+      seoTitle: "Streetwear Hoodies in Bangladesh | DRIP 4",
+      seoDescription:
+        "Streetwear hoodies with bold prints and stitched details, sizes S to XL. Cash on delivery across Bangladesh.",
+    },
+    "full-sleeves": {
+      intro:
+        "Boxy full sleeve tees with one strong idea: the word Adrenaline in flowing script down both arms. Choose black with white print or off-white with black print. Wear one alone or layer it under a hoodie. Sizes S to XL, with cash on delivery.",
+      body:
+        "Our Adrenaline full sleeve tees pair a boxy streetwear silhouette with high-contrast gothic calligraphy running down both sleeves. Available in jet black and warm off-white, they work on their own in mild weather or layered under an open hoodie or sweater. Every size from S to XL ships nationwide with cash on delivery.",
+      imageUrl: "/lookbook/black-full-sleeve-front.jpeg",
+      seoTitle: "Full Sleeve T-Shirts in Bangladesh | DRIP 4",
+      seoDescription:
+        "Boxy full sleeve tees with Adrenaline script down both sleeves, in black and off-white. Cash on delivery.",
+    },
+    knitwear: {
+      intro:
+        "Chunky ribbed pullovers for cool Dhaka evenings. Each sweater has raglan sleeves, a round neck and a small red embroidery above the left cuff. Pick cobalt blue or butter yellow. Sizes S to XL, delivered across Bangladesh with cash on delivery.",
+      body:
+        "Built with a chunky fisherman-ribbed knit and raglan shoulder seams, DRIP 4 pullover sweaters add real texture without bulk. Each piece is finished with subtle red cursive embroidery above the left cuff. Pick Cobalt Blue for a deep pop or Butter Yellow for warm contrast, in sizes S to XL with nationwide cash on delivery.",
+      imageUrl: "/lookbook/blue-sweater-front.jpeg",
+      seoTitle: "Chunky Knit Sweaters in Bangladesh | DRIP 4",
+      seoDescription:
+        "Chunky ribbed pullover sweaters in cobalt blue and butter yellow, sizes S to XL. Cash on delivery.",
+    },
+  };
+
   STORE_CATEGORIES.filter((c) => c.id !== "all").forEach((cat, idx) => {
     const existing = db
       .select()
@@ -77,6 +113,7 @@ export function seedDatabase(options?: {
       .where(eq(schema.categories.slug, cat.id))
       .get();
 
+    const meta = categoryMeta[cat.id];
     if (existing) {
       catIdBySlug.set(cat.id, existing.id);
     } else {
@@ -86,7 +123,12 @@ export function seedDatabase(options?: {
           id,
           slug: cat.id,
           name: cat.label,
-          description: `DRIP 4 ${cat.label} collection`,
+          description: meta?.intro ?? `DRIP 4 ${cat.label} collection`,
+          intro: meta?.intro ?? null,
+          body: meta?.body ?? null,
+          imageUrl: meta?.imageUrl ?? null,
+          seoTitle: meta?.seoTitle ?? null,
+          seoDescription: meta?.seoDescription ?? null,
           sortOrder: idx + 1,
           isVisible: true,
           createdAt: now,
@@ -96,6 +138,29 @@ export function seedDatabase(options?: {
       catIdBySlug.set(cat.id, id);
     }
   });
+
+  const variantColorBySlug: Record<string, string> = {
+    "black-full-sleeve": "Black",
+    "white-full-sleeve": "Off-white",
+    "chocolate-hoodie": "Chocolate",
+    "bredrin-black-hoodie": "Black and red",
+    "blue-pullover-sweater": "Cobalt blue",
+    "yellow-pullover-sweater": "Butter yellow",
+  };
+  const styleGroupBySlug: Record<string, string> = {
+    "black-full-sleeve": "adrenaline-full-sleeve",
+    "white-full-sleeve": "adrenaline-full-sleeve",
+    "blue-pullover-sweater": "chunky-pullover-sweater",
+    "yellow-pullover-sweater": "chunky-pullover-sweater",
+  };
+  const fitNoteBySlug: Record<string, string> = {
+    "black-full-sleeve": "Boxy streetwear fit. Take your usual size, or size down for a closer fit.",
+    "white-full-sleeve": "Boxy streetwear fit. Take your usual size, or size down for a closer fit.",
+    "chocolate-hoodie": "Relaxed, structured boxy fit with a rolled raw-edge hem.",
+    "bredrin-black-hoodie": "Standard streetwear hoodie fit with a roomy front pocket.",
+    "blue-pullover-sweater": "Relaxed raglan-sleeve knit fit that drapes cleanly over a tee.",
+    "yellow-pullover-sweater": "Relaxed raglan-sleeve knit fit that drapes cleanly over a tee.",
+  };
 
   // 3. Seed all 6 DRIP 4 garments, 24 size variants, and all 19 lookbook photos (idempotent)
   DRIP4_CATALOG.forEach((item, idx) => {
@@ -129,7 +194,9 @@ export function seedDatabase(options?: {
           frontImage: item.image ?? null,
           backImage: item.backImage ?? null,
           sideImage: item.sideImage ?? null,
-          seoTitle: `${item.name} — DRIP 4`,
+          fitNote: fitNoteBySlug[item.id] ?? null,
+          styleGroup: styleGroupBySlug[item.id] ?? null,
+          seoTitle: `${item.name} | DRIP 4`,
           seoDescription: item.description ?? null,
           createdAt: now,
           updatedAt: now,
@@ -164,7 +231,7 @@ export function seedDatabase(options?: {
             productId,
             sku,
             size,
-            color: "Standard",
+            color: variantColorBySlug[item.id] ?? "Standard",
             priceMinor: null,
             stockQuantity: initialStock,
             lowStockThreshold: 4,

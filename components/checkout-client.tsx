@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Clock, Copy, Gift, Lock, Sparkles, Tag, Truck } from "lucide-react";
+import { Check, Clock, Copy, Gift, Lock, MessageCircle, Sparkles, Tag, Truck } from "lucide-react";
 import { useStore } from "@/components/store-shell";
 import {
   BD_DISTRICTS,
+  findDistrict,
   getAreasForDistrict,
   resolveShippingZoneCodeForAddress,
 } from "@/lib/domain/bangladesh-locations";
@@ -79,7 +80,21 @@ export function CheckoutClient() {
   const [paymentSenderLast4, setPaymentSenderLast4] = React.useState("");
   const [copiedNumber, setCopiedNumber] = React.useState(false);
   const [customerNote, setCustomerNote] = React.useState("");
-  const [acceptTerms, setAcceptTerms] = React.useState(true);
+  const [whatsappNumber, setWhatsappNumber] = React.useState("");
+  const [savedAddresses, setSavedAddresses] = React.useState<
+    {
+      id: string;
+      label: string;
+      recipientName: string;
+      phone: string;
+      division: string;
+      district: string;
+      area: string;
+      streetAddress: string;
+      postalCode: string | null;
+      isDefault: boolean;
+    }[]
+  >([]);
 
   // Promotions & quote state
   const [couponInput, setCouponInput] = React.useState("");
@@ -145,6 +160,7 @@ export function CheckoutClient() {
         if (data.tax) setTax(data.tax);
         if (data.featureFlags) setFeatureFlags(data.featureFlags);
         if (data.loyalty) setLoyalty(data.loyalty);
+        if (data.whatsappNumber) setWhatsappNumber(String(data.whatsappNumber));
         if (p[0]) setPaymentMethodCode(p[0].code);
       })
       .finally(() => {
@@ -164,6 +180,91 @@ export function CheckoutClient() {
       active = false;
     };
   }, []);
+
+  // Layout 6: Restore saved checkout draft across page refresh
+  React.useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = window.sessionStorage.getItem("drip4_checkout_draft");
+        if (!raw) return;
+        const draft = JSON.parse(raw) as Record<string, string>;
+        if (draft.customerName) setCustomerNameInput(draft.customerName);
+        if (draft.customerEmail) setCustomerEmailInput(draft.customerEmail);
+        if (draft.customerPhone) setCustomerPhone(draft.customerPhone);
+        if (draft.districtId) setDistrictId(draft.districtId);
+        if (draft.area) setArea(draft.area);
+        if (draft.streetAddress) setStreetAddress(draft.streetAddress);
+        if (draft.postalCode) setPostalCode(draft.postalCode);
+        if (draft.customerNote) setCustomerNote(draft.customerNote);
+      } catch {
+        // ignore storage errors
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        "drip4_checkout_draft",
+        JSON.stringify({
+          customerName,
+          customerEmail,
+          customerPhone,
+          districtId,
+          area,
+          streetAddress,
+          postalCode,
+          customerNote,
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    customerName,
+    customerEmail,
+    customerPhone,
+    districtId,
+    area,
+    streetAddress,
+    postalCode,
+    customerNote,
+  ]);
+
+  // Layout 6: Offer signed-in buyers their saved addresses
+  React.useEffect(() => {
+    if (!auth.user) return;
+    let active = true;
+    fetch("/api/account/addresses", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.addresses)) {
+          setSavedAddresses(data.addresses);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth.user]);
+
+  const visibleSavedAddresses = auth.user ? savedAddresses : [];
+
+  const applySavedAddress = (addr: (typeof savedAddresses)[number]) => {
+    setDeliveryMode("delivery");
+    setCustomerNameInput(addr.recipientName);
+    setCustomerPhone(addr.phone);
+    const matchedDist = findDistrict(addr.district);
+    if (matchedDist) setDistrictId(matchedDist.id);
+    setArea(addr.area);
+    setStreetAddress(addr.streetAddress);
+    setPostalCode(addr.postalCode ?? "");
+  };
 
   const derivedZoneCode = React.useMemo(
     () =>
@@ -286,7 +387,7 @@ export function CheckoutClient() {
         setAppliedCoupon(data.couponCodeApplied);
         setAppliedGiftCard(data.giftCardCodeApplied);
         if (opts?.showSuccessMsg) {
-          setPromoMsg("Order total updated.");
+          setPromoMsg("Total updated.");
         }
       } finally {
         if (seq === quoteSeqRef.current) {
@@ -393,7 +494,6 @@ export function CheckoutClient() {
           customerNote: customerNote.trim() || undefined,
           idempotencyKey: idempotencyKeyRef.current,
           expectedTotalMinor: activeTotals.totalMinor,
-          acceptTerms,
           shippingAddress: effectiveAddress,
         }),
       });
@@ -407,6 +507,11 @@ export function CheckoutClient() {
         return;
       }
       await refreshCart();
+      try {
+        window.sessionStorage.removeItem("drip4_checkout_draft");
+      } catch {
+        // ignore
+      }
       if (data.redirectUrl) {
         window.location.href = data.redirectUrl as string;
         return;
@@ -477,7 +582,7 @@ export function CheckoutClient() {
           )}
           <span className="inline-flex items-center gap-1.5">
             <Lock className="size-3.5" />
-            Verified prices &amp; stock
+            Secure checkout
           </span>
         </div>
       </div>
@@ -495,6 +600,7 @@ export function CheckoutClient() {
                 Full name
                 <input
                   required
+                  autoComplete="name"
                   value={customerName}
                   onChange={(e) => setCustomerNameInput(e.target.value)}
                   placeholder="e.g. Arafat Rahman"
@@ -506,6 +612,8 @@ export function CheckoutClient() {
                 <input
                   required
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="017XXXXXXXX"
@@ -516,7 +624,7 @@ export function CheckoutClient() {
                   }`}
                 />
                 {!phoneValid && (
-                  <span className="text-[11px] font-normal text-destructive">
+                  <span role="alert" className="text-[11px] font-normal text-destructive">
                     Enter an 11-digit Bangladesh mobile number (e.g. 01712345678).
                   </span>
                 )}
@@ -531,6 +639,7 @@ export function CheckoutClient() {
                 <input
                   required={emailRequired}
                   type="email"
+                  autoComplete="email"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmailInput(e.target.value)}
                   placeholder="Optional — we also send SMS updates"
@@ -540,9 +649,32 @@ export function CheckoutClient() {
             </div>
           </section>
 
-          {/* Delivery Mode & Address (Task 3.2) */}
+          {/* Delivery Mode & Address (Task 3.2 & Layout 6) */}
           <section className="space-y-4 border-t border-border/70 pt-8">
             <h2 className="text-base font-medium tracking-tight">Delivery</h2>
+
+            {visibleSavedAddresses.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Use a saved address</p>
+                <div className="flex flex-wrap gap-2">
+                  {visibleSavedAddresses.map((addr) => (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => applySavedAddress(addr)}
+                      className="rounded-xl border border-border bg-muted/30 px-3.5 py-2 text-left text-xs transition-colors hover:border-foreground"
+                    >
+                      <span className="block font-medium text-foreground">
+                        {addr.label} · {addr.area}, {addr.district}
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {addr.streetAddress}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               <label
@@ -870,10 +1002,10 @@ export function CheckoutClient() {
             </div>
           </section>
 
-          {/* Optional note & Terms */}
-          <section className="space-y-4 border-t border-border/70 pt-8">
+          {/* Optional note & Terms (Layout 6: no pre-ticked box) */}
+          <section className="space-y-3 border-t border-border/70 pt-6">
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-              Order note (optional)
+              Note for the rider (optional)
               <textarea
                 rows={2}
                 value={customerNote}
@@ -883,25 +1015,20 @@ export function CheckoutClient() {
               />
             </label>
 
-            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={acceptTerms}
-                onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="mt-0.5 accent-foreground"
-              />
-              <span>
-                I confirm my delivery details and agree to DRIP 4{" "}
-                <Link href="/pages/terms" className="underline">
-                  terms
-                </Link>{" "}
-                and{" "}
-                <Link href="/pages/shipping-returns" className="underline">
-                  return policies
-                </Link>
-                .
-              </span>
-            </label>
+            <p className="text-xs text-muted-foreground">
+              By placing this order you agree to our{" "}
+              <Link href="/pages/terms" className="text-foreground underline underline-offset-4">
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/pages/shipping-returns"
+                className="text-foreground underline underline-offset-4"
+              >
+                Returns policy
+              </Link>
+              .
+            </p>
           </section>
         </div>
 
@@ -934,101 +1061,106 @@ export function CheckoutClient() {
             ))}
           </ul>
 
-          {/* Coupon, Gift Card & Loyalty Controls */}
-          <div className="mt-4 space-y-2.5 border-t border-border/70 pt-4">
-            {featureFlags.coupons_enabled !== false && (
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder="Promo / coupon code"
-                    className="h-9 w-full rounded-full border border-border bg-background pl-8 pr-3 text-xs uppercase text-foreground focus:border-foreground focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={quoting || !couponInput.trim()}
-                  onClick={() =>
-                    void requestAuthoritativeQuote({
-                      coupon: couponInput.trim(),
-                      showSuccessMsg: true,
-                    })
-                  }
-                  className="h-9 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-45"
-                >
-                  Apply
-                </button>
-              </div>
-            )}
-
-            {featureFlags.gift_cards_enabled !== false && (
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Gift className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    value={giftCardInput}
-                    onChange={(e) => setGiftCardInput(e.target.value)}
-                    placeholder="Gift card code (D4GC-…)"
-                    className="h-9 w-full rounded-full border border-border bg-background pl-8 pr-3 text-xs uppercase text-foreground focus:border-foreground focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={quoting || !giftCardInput.trim()}
-                  onClick={() =>
-                    void requestAuthoritativeQuote({
-                      giftCard: giftCardInput.trim(),
-                      showSuccessMsg: true,
-                    })
-                  }
-                  className="h-9 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-45"
-                >
-                  Redeem
-                </button>
-              </div>
-            )}
-
-            {loyalty && loyalty.enabled && loyalty.balance > 0 && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-3 py-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                  <Sparkles className="size-3.5 text-foreground" />
-                  Use points ({loyalty.balance} avail.)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={0}
-                    max={loyalty.balance}
-                    value={loyaltyPointsInput}
-                    onChange={(e) =>
-                      setLoyaltyPointsInput(
-                        Math.max(0, Math.min(loyalty.balance, Number(e.target.value) || 0)),
-                      )
-                    }
-                    className="h-7 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs tabular-nums"
-                  />
+          {/* Coupon, Gift Card & Loyalty behind compact disclosure (Layout 6) */}
+          <details className="mt-4 border-t border-border/70 pt-3">
+            <summary className="cursor-pointer text-xs font-medium text-foreground underline underline-offset-4">
+              Have a coupon, gift card, or points?
+            </summary>
+            <div className="mt-3 space-y-2.5">
+              {featureFlags.coupons_enabled !== false && (
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Tag className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value)}
+                      placeholder="Promo / coupon code"
+                      className="h-9 w-full rounded-full border border-border bg-background pl-8 pr-3 text-xs uppercase text-foreground focus:border-foreground focus:outline-none"
+                    />
+                  </div>
                   <button
                     type="button"
-                    disabled={quoting}
+                    disabled={quoting || !couponInput.trim()}
                     onClick={() =>
                       void requestAuthoritativeQuote({
-                        loyaltyPts: loyaltyPointsInput,
+                        coupon: couponInput.trim(),
                         showSuccessMsg: true,
                       })
                     }
-                    className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted"
+                    className="h-9 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-45"
                   >
                     Apply
                   </button>
                 </div>
-              </div>
-            )}
+              )}
 
-            {promoError && <p className="text-xs text-destructive">{promoError}</p>}
-            {promoMsg && !promoError && <p className="text-xs text-foreground">{promoMsg}</p>}
-          </div>
+              {featureFlags.gift_cards_enabled !== false && (
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Gift className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      value={giftCardInput}
+                      onChange={(e) => setGiftCardInput(e.target.value)}
+                      placeholder="Gift card code (D4GC-…)"
+                      className="h-9 w-full rounded-full border border-border bg-background pl-8 pr-3 text-xs uppercase text-foreground focus:border-foreground focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={quoting || !giftCardInput.trim()}
+                    onClick={() =>
+                      void requestAuthoritativeQuote({
+                        giftCard: giftCardInput.trim(),
+                        showSuccessMsg: true,
+                      })
+                    }
+                    className="h-9 rounded-full border border-border px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-45"
+                  >
+                    Redeem
+                  </button>
+                </div>
+              )}
+
+              {loyalty && loyalty.enabled && loyalty.balance > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <Sparkles className="size-3.5 text-foreground" />
+                    Use points ({loyalty.balance} avail.)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={loyalty.balance}
+                      value={loyaltyPointsInput}
+                      onChange={(e) =>
+                        setLoyaltyPointsInput(
+                          Math.max(0, Math.min(loyalty.balance, Number(e.target.value) || 0)),
+                        )
+                      }
+                      className="h-7 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      disabled={quoting}
+                      onClick={() =>
+                        void requestAuthoritativeQuote({
+                          loyaltyPts: loyaltyPointsInput,
+                          showSuccessMsg: true,
+                        })
+                      }
+                      className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-muted"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {promoError && <p className="text-xs text-destructive">{promoError}</p>}
+              {promoMsg && !promoError && <p className="text-xs text-foreground">{promoMsg}</p>}
+            </div>
+          </details>
 
           {activeTotals && (
             <dl className="mt-5 space-y-2 border-t border-border/70 pt-4 text-sm">
@@ -1092,7 +1224,7 @@ export function CheckoutClient() {
 
           <button
             type="submit"
-            disabled={submitting || quoting || !quoteIsFresh || !acceptTerms || !phoneValid}
+            disabled={submitting || quoting || !quoteIsFresh || !phoneValid}
             className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-full bg-foreground px-6 text-sm font-medium text-background shadow-sm transition-opacity hover:opacity-92 disabled:opacity-45"
           >
             {submitting
@@ -1101,6 +1233,18 @@ export function CheckoutClient() {
                 ? "Updating total…"
                 : `Place Order · ${activeTotals ? formatMoneyMinor(activeTotals.totalMinor) : ""}`}
           </button>
+
+          {whatsappNumber && (
+            <a
+              href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}?text=${encodeURIComponent("Hi DRIP 4, I need help with checkout.")}`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-border text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <MessageCircle className="size-3.5" />
+              Need help? Ask on WhatsApp
+            </a>
+          )}
         </aside>
       </form>
     </div>

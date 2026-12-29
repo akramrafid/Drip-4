@@ -135,6 +135,12 @@ export const categories = sqliteTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     description: text("description"),
+    intro: text("intro"),
+    body: text("body"),
+    faqJson: text("faq_json"),
+    imageUrl: text("image_url"),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
     sortOrder: integer("sort_order").notNull().default(0),
     isVisible: integer("is_visible", { mode: "boolean" }).notNull().default(true),
     createdAt: text("created_at").notNull(),
@@ -169,6 +175,16 @@ export const products = sqliteTable(
     frontImage: text("front_image"),
     backImage: text("back_image"),
     sideImage: text("side_image"),
+    fabric: text("fabric"),
+    gsm: integer("gsm"),
+    care: text("care"),
+    fitNote: text("fit_note"),
+    madeIn: text("made_in"),
+    modelNote: text("model_note"),
+    faqJson: text("faq_json"),
+    styleGroup: text("style_group"),
+    sizeChartId: text("size_chart_id"),
+    videoUrl: text("video_url"),
     seoTitle: text("seo_title"),
     seoDescription: text("seo_description"),
     createdAt: text("created_at").notNull(),
@@ -409,6 +425,7 @@ export const orders = sqliteTable(
     totalMinor: integer("total_minor").notNull(),
     couponCode: text("coupon_code"),
     customerNote: text("customer_note"),
+    termsAcceptedAt: text("terms_accepted_at"),
     restockedAt: text("restocked_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
@@ -890,4 +907,31 @@ export const paymentSessions = sqliteTable(
     uniqueIndex("payment_sessions_tran_id_unique").on(table.tranId),
     index("payment_sessions_order_id_idx").on(table.orderId),
   ],
+);
+
+export const sizeCharts = sqliteTable("size_charts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  unitNote: text("unit_note"),
+  rowsJson: text("rows_json").notNull().default("[]"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const stockAlerts = sqliteTable(
+  "stock_alerts",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+    contact: text("contact").notNull(),
+    channel: text("channel").$type<"sms" | "email">().notNull().default("sms"),
+    notifiedAt: text("notified_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("stock_alerts_variant_idx").on(table.variantId)],
 );

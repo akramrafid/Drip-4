@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-3-bangladesh-checkout` (branched from `phase-2-commerce-integrity`)
+Branch: `phase-4-storefront` (branched from `phase-3-bangladesh-checkout`)
 Last updated: 2026-12-29
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -81,9 +81,18 @@ Last updated: 2026-12-29
 - **3.10** Added GSM-7 (`Tk`) SMS templates and matching emails across all 8 order lifecycle steps, automatic 3-attempt retry scheduling (`retryFailedNotifications`), and live GSM-7 (160) vs Unicode/Bangla (70) length warnings in `components/admin/notifications-panel.tsx`.
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `57/57` Vitest tests across `7` files, `60/60` built routes); `npm run test:e2e` passed (`10/10` mobile + desktop flows including no-email COD checkout -> private order confirmation reload & wrong-key 404, 1-tap COD confirm, guest exchange from private link, Chattogram/Dhaka auto-pricing + bag quote live update, and manual bKash Approve & Reject).
 
+### Phase 4 — The Pages Shoppers See (`phase-4-storefront`)
+- **Pre-migration DB backup:** `backups/drip4-2026-12-29T10-33-12-430Z.db`; additive migration `db/migrations/0005_chunky_baron_strucker.sql` (`size_charts`, `stock_alerts`, `categories.intro/body/faq_json/image_url/seo_title/seo_description`, `products.fabric/gsm/care/fit_note/made_in/model_note/faq_json/style_group/size_chart_id/video_url`, `orders.terms_accepted_at`).
+- **4A (Header, Footer & Home — Layouts 1 & 2):** Fixed dead category navigation links on non-home pages (`components/site-header.tsx` now uses real `<Link href="/shop/[slug]">` links across desktop nav, mobile drawer, and search); built 4-group `SiteFooter` (`components/site-footer.tsx`) removing `"Store Admin"` and `"Rail Hero"`, hiding missing contact details, and showing only enabled payment method badges; replaced Copy 2 tech jargon across header/shop/checkout/account; built live DB top announcement bar and full Home page (`components/home-sections.tsx`, `app/page.tsx`) with single `<h1>` (`"Streetwear hoodies, full sleeves and knitwear from Dhaka"`), 3D rail hero first, trust strip, featured pieces, 3 category tiles, brand story, lookbook strip, approved reviews (gated at >= 3), and 4 FAQs.
+- **4B (Category & `/shop` — Layout 3):** Built dedicated `/shop/[category]` (`app/shop/[category]/page.tsx`) and upgraded `/shop` (`app/shop/page.tsx`, `components/shop-client.tsx`) with breadcrumbs, category H1 & Copy 4 intros, real `<Link>` category pills, size/colour/price/in-stock filters + mobile filter bottom sheet, 2-col phone / 3–4-col desktop grid with hover second photo, 24/page real `<Link href="?page=...">` pagination, buying guide, and FAQs.
+- **4C (Product Page — Layout 4):** Rebuilt `app/products/[slug]/page.tsx` and `components/product-detail-client.tsx` with breadcrumbs, compact mobile gallery (swipe, thumbnails, zoom lightbox, zero horizontal overflow), colour sibling links via `styleGroup`, unselected sizes by default (D7 — `"Choose a size"` prompt + `?size=` support + no raw SKU or stock count), quantity stepper, Add to Bag + Buy now, live DB delivery box, optional WhatsApp CTA, back-in-stock alerts (`POST /api/products/[slug]/stock-alert`), accordions hiding unconfirmed fabric facts, `"Goes well with"`, and scroll-past sticky mobile buy bar.
+- **4D (Bag & Checkout — Layouts 5 & 6):** Added standalone `/cart` (`app/cart/page.tsx`, `components/cart-page-client.tsx`) and inline size switching + free-Dhaka progress in Bag Drawer; upgraded `components/checkout-client.tsx` with saved address picker for signed-in buyers, `sessionStorage` draft persistence, collapsible `"Have a coupon, gift card, or points?"`, plain Terms & Returns agreement line (recording `termsAcceptedAt` with no pre-ticked checkbox), and Copy 2 copy cleanup.
+- **4E (Account, Tracking, Size Guide & Error Pages — Layouts 7–9):** Added guest 1-tap order cancellation before packing (`POST /api/orders/[orderNumber]/cancel`) and signed-in cancellation (`POST /api/account/orders/[id]/cancel`), 5-step progress bar on `/orders/track`, `/size-guide` (`app/size-guide/page.tsx`), `app/not-found.tsx`, `app/error.tsx`, and `app/loading.tsx`.
+- **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `60/60` Vitest tests across `8` files, `63/63` built routes); `npm run test:e2e` passed (`12/12` mobile + desktop flows including zero mobile horizontal overflow, D7 unselected sizes, `/pages/faq` -> menu -> `/shop/hoodies`, `/size-guide`, `/cart`, and guest self-cancel).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 4 — The Pages Shoppers See** (Layouts 1–9, parts 4A–4E).
+- **Phase 5 — Technical SEO** (`phase-5-seo`: tasks 5.1–5.7, SEO 1–7, Appendix A.1 & A.3).

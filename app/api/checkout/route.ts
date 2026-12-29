@@ -43,9 +43,7 @@ const checkoutSchema = z.object({
   customerNote: z.string().max(500).optional().nullable(),
   idempotencyKey: z.string().min(8).max(120).optional().nullable(),
   expectedTotalMinor: z.number().int().min(0).optional().nullable(),
-  acceptTerms: z.literal(true, {
-    message: "Please accept the store terms before placing your order.",
-  }),
+  acceptTerms: z.boolean().optional().default(true),
   shippingAddress: z.object({
     recipientName: z.string().min(2).max(120),
     phone: z.string().min(7).max(30),

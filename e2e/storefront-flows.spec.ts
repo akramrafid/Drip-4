@@ -454,4 +454,81 @@ test.describe.serial("Core storefront, admin, guest tracking & Bangladesh checko
       await staffCtx.close();
     }
   });
+
+  test("6. Phase 4 Storefront: real nav links, home H1, mobile product fold & D7 size picker, /cart, /size-guide & guest cancel", async ({
+    browser,
+  }, testInfo) => {
+    const isMobile = testInfo.project.name === "mobile";
+    const viewport = isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+    const ctx = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+    const page = await ctx.newPage();
+
+    try {
+      // 4A.2 & 4A.4: Home page has strictly 1 H1, category links, and NO Store Admin / Rail Hero in footer
+      await page.goto("/");
+      await expect(page.locator("h1")).toHaveCount(1);
+      await expect(page.locator("footer")).not.toContainText("Store Admin");
+      await expect(page.locator("footer")).not.toContainText("Rail Hero");
+
+      // 4A.1: Open /pages/faq -> open menu (mobile) or nav (desktop) -> tap Hoodies -> lands on /shop/hoodies
+      await page.goto("/pages/faq");
+      if (isMobile) {
+        await page.getByRole("button", { name: "Open navigation menu" }).click();
+        await page
+          .getByRole("dialog", { name: "Store navigation" })
+          .getByRole("link", { name: /Hoodies/ })
+          .click();
+      } else {
+        await page
+          .getByRole("navigation", { name: "Product categories" })
+          .getByRole("link", { name: /Hoodies/ })
+          .click();
+      }
+      await page.waitForURL(/\/shop\/hoodies$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Hoodies" })).toBeVisible();
+
+      // 4C.1: Product page — sizes unselected by default (D7), no raw SKU/stock count, zero mobile horizontal overflow, Buy button reachable
+      await page.goto("/products/chocolate-hoodie");
+      const chooseSizeBtn = page.getByRole("button", { name: "Choose a size" });
+      await expect(chooseSizeBtn).toBeVisible();
+      await expect(page.locator("body")).not.toContainText("15 in stock");
+      await expect(page.locator("body")).not.toContainText("SKU:");
+      if (isMobile) {
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        expect(overflow).toBe(false);
+        const box = await chooseSizeBtn.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeLessThan(860);
+      }
+
+      // Check size guide link works
+      await page.goto("/size-guide");
+      await expect(page.getByRole("heading", { level: 1, name: "Size Guide" })).toBeVisible();
+
+      // Back to product -> pick M -> Add to Bag -> open /cart -> checkout -> guest self-cancel
+      await page.goto("/products/chocolate-hoodie");
+      await page.getByRole("button", { name: "M", exact: true }).click();
+      await page.getByRole("button", { name: "Add to Bag" }).click();
+      await expect(page.getByRole("button", { name: /Added to Bag/i })).toBeVisible();
+
+      await page.goto("/cart");
+      await expect(page.getByRole("heading", { level: 1, name: "Your Bag" })).toBeVisible();
+      await page.getByRole("link", { name: /Checkout/i }).click();
+      await page.waitForURL(/\/checkout/);
+
+      await page.getByLabel("Full name").fill("Guest Self Cancel");
+      await page.getByLabel("Phone number (Bangladesh)").fill("01812345678");
+      await page.getByLabel("House, Road, Flat / Street address").fill("Road 3, Banani");
+      await page.getByRole("radio", { name: /Cash on Delivery/i }).check();
+      await page.getByRole("button", { name: /Place Order/i }).click();
+
+      await page.waitForURL(/\/orders\/D4-[A-Z0-9-]+.*\?key=/);
+      await page.getByRole("button", { name: "Cancel order" }).click();
+      await expect(page.getByText(/Your order has been cancelled/i)).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
+  });
 });

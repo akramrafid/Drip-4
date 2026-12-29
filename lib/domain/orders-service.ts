@@ -755,6 +755,7 @@ export function placeOrder(input: PlaceOrderInput) {
         totalMinor: totals.totalMinor,
         couponCode: totals.couponCodeApplied,
         customerNote: input.customerNote?.trim() || null,
+        termsAcceptedAt: nowIso,
         restockedAt: null,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -958,6 +959,91 @@ export function getOrderByNumberAndAccessKey(orderNumber: string, rawKey: string
     ...detail,
     events: detail.events.filter((e) => e.visibleToCustomer),
   };
+}
+
+/**
+ * Task 4E / Layout 7: Allows a guest (with private key) or signed-in owner of an order
+ * to self-cancel before packing (`unfulfilled`), restoring stock & reversing benefits cleanly.
+ */
+export function cancelOrderByShopper(params: {
+  orderId: string;
+  actorUserId?: string | null;
+  reason?: string;
+}) {
+  const sqlite = getSqlite();
+  const db = getDb();
+
+  const updated = sqlite.transaction(() => {
+    const existing = db.select().from(orders).where(eq(orders.id, params.orderId)).get();
+    if (!existing) throw new OrderError("Order not found.", 404);
+
+    if (
+      existing.status === "cancelled" ||
+      existing.status === "failed" ||
+      existing.status === "refunded"
+    ) {
+      throw new OrderError("This order is already cancelled.", 400);
+    }
+
+    if (existing.fulfillmentStatus !== "unfulfilled") {
+      throw new OrderError(
+        "This order is already being packed or shipped and can no longer be cancelled online. Please contact support.",
+        400,
+      );
+    }
+
+    const now = new Date().toISOString();
+    if (!existing.restockedAt) {
+      restoreOrderStockWithinTx(db, {
+        orderId: existing.id,
+        reason: "order_cancel_restock",
+        actorUserId: params.actorUserId ?? null,
+        note: `Self-cancelled by customer (${existing.orderNumber})`,
+      });
+    }
+    reverseOrderBenefitsWithinTx(db, {
+      orderId: existing.id,
+      reason: "customer_cancelled",
+      actorUserId: params.actorUserId ?? null,
+    });
+
+    db.update(orders)
+      .set({
+        status: "cancelled",
+        fulfillmentStatus: "cancelled",
+        restockedAt: existing.restockedAt ?? now,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, existing.id))
+      .run();
+
+    db.insert(orderEvents)
+      .values({
+        id: crypto.randomUUID(),
+        orderId: existing.id,
+        type: "status_change",
+        message: `Cancelled by customer${params.reason?.trim() ? `: ${params.reason.trim()}` : ""}.`,
+        visibleToCustomer: true,
+        actorUserId: params.actorUserId ?? null,
+        createdAt: now,
+      })
+      .run();
+
+    return getOrderDetailById(existing.id)!;
+  }).immediate();
+
+  void sendOrderLifecycleNotification({
+    eventKey: "order_cancelled",
+    customerPhone: updated.customerPhone,
+    customerEmail: updated.customerEmail,
+    orderId: updated.id,
+    variables: {
+      customerName: updated.customerName,
+      orderNumber: updated.orderNumber,
+    },
+  });
+
+  return updated;
 }
 
 /**

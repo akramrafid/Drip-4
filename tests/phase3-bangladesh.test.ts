@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDbForTests, getDb } from "@/db";
 import {
   notificationLogs,
-  orders,
   paymentMethods,
   productVariants,
   storeSettings,

@@ -6,14 +6,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import {
-  getStoreSettingsMap,
-  listAllCategories,
-  listPublishedProducts,
-} from "@/lib/domain/catalog-service";
-import {
   getPublishedCmsPageBySlug,
-  listPublishedFooterPages,
 } from "@/lib/domain/cms-service";
+import { getStorefrontShellData } from "@/lib/storefront/shell-data";
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;
@@ -144,22 +139,19 @@ async function CmsPageContent({ params }: { params: Promise<{ slug: string }> })
   const page = getPublishedCmsPageBySlug(slug);
   if (!page) notFound();
 
-  const products = listPublishedProducts();
-  const categories = listAllCategories()
-    .filter((c) => c.isVisible)
-    .map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
-  const settings = getStoreSettingsMap();
-  const footerPages = listPublishedFooterPages();
+  const shell = getStorefrontShellData();
 
   return (
     <StoreShell
-      products={products}
-      categories={categories}
-      announcementBar={settings.announcement_bar}
-      storeName={settings.store_name}
-      contactEmail={settings.contact_email}
-      footerPages={footerPages}
-      themePreset={settings.theme_preset}
+      products={shell.products}
+      categories={shell.categories}
+      announcementBar={shell.settings.announcement_bar}
+      deliverySummary={shell.deliverySummary}
+      contact={shell.contact}
+      enabledPaymentNames={shell.enabledPaymentNames}
+      storeName={shell.settings.store_name}
+      footerPages={shell.footerPages}
+      themePreset={shell.settings.theme_preset}
     >
       <SafeMarkdownArticle content={page.contentMarkdown} />
     </StoreShell>

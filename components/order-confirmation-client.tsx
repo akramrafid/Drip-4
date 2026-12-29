@@ -102,6 +102,9 @@ export function OrderConfirmationClient({
   exchangeSizesByProductId: Record<string, string[]>;
 }) {
   const [orderStatus, setOrderStatus] = React.useState(initialOrder.status);
+  const [fulfillmentStatus, setFulfillmentStatus] = React.useState(initialOrder.fulfillmentStatus);
+  const [cancelBusy, setCancelBusy] = React.useState(false);
+  const [cancelMsg, setCancelMsg] = React.useState<string | null>(null);
   const [otpSent, setOtpSent] = React.useState(false);
   const [otpCode, setOtpCode] = React.useState("");
   const [otpMsg, setOtpMsg] = React.useState<string | null>(null);
@@ -124,8 +127,40 @@ export function OrderConfirmationClient({
     (initialOrder.paymentMethodCode === "manual_bkash" ||
       initialOrder.paymentMethodCode === "manual_nagad" ||
       initialOrder.paymentMethodCode === "manual_bank");
+  const canSelfCancel =
+    fulfillmentStatus === "unfulfilled" &&
+    orderStatus !== "cancelled" &&
+    orderStatus !== "failed" &&
+    orderStatus !== "refunded" &&
+    orderStatus !== "completed";
+
+  const handleGuestCancel = async () => {
+    setCancelBusy(true);
+    setCancelMsg(null);
+    try {
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(initialOrder.orderNumber)}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: accessKey, reason: "Cancelled by customer from order page" }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setCancelMsg(data.error || "Could not cancel order.");
+      } else {
+        setOrderStatus("cancelled");
+        setFulfillmentStatus("cancelled");
+        setCancelMsg("Your order has been cancelled and reserved items were released.");
+      }
+    } finally {
+      setCancelBusy(false);
+    }
+  };
+
   const isDelivered =
-    initialOrder.fulfillmentStatus === "delivered" ||
+    fulfillmentStatus === "delivered" ||
     orderStatus === "completed" ||
     Boolean(initialOrder.deliveredAt);
 
@@ -640,7 +675,12 @@ export function OrderConfirmationClient({
         )}
 
         {/* Actions */}
-        <div className="mt-8 flex flex-wrap gap-3 print:hidden">
+        {cancelMsg && (
+          <p className="mt-5 rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-xs text-foreground">
+            {cancelMsg}
+          </p>
+        )}
+        <div className="mt-8 flex flex-wrap items-center gap-3 print:hidden">
           <Link
             href="/shop"
             className="rounded-full bg-foreground px-5 py-2.5 text-sm font-medium text-background"
@@ -648,11 +688,21 @@ export function OrderConfirmationClient({
             Continue shopping
           </Link>
           <Link
-            href="/"
+            href={`/orders/track?order=${encodeURIComponent(initialOrder.orderNumber)}`}
             className="rounded-full border border-border px-5 py-2.5 text-sm font-medium text-foreground hover:bg-muted"
           >
-            Back to the rail
+            Track order
           </Link>
+          {canSelfCancel && (
+            <button
+              type="button"
+              disabled={cancelBusy}
+              onClick={() => void handleGuestCancel()}
+              className="rounded-full border border-destructive/40 px-4 py-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-45"
+            >
+              {cancelBusy ? "Cancelling…" : "Cancel order"}
+            </button>
+          )}
         </div>
       </div>
     </div>
