@@ -424,8 +424,8 @@ export function seedDatabase(options?: {
     store_name: "DRIP 4",
     store_tagline: "A clothing rail you can handle, right on the page.",
     hero_caption: "Brush along the rail, slide a hanger, lift a piece to inspect the back & lookbook.",
-    contact_email: "support@drip4.store",
-    contact_phone: "+880 1700-000000",
+    contact_email: "",
+    contact_phone: "",
     currency_code: "BDT",
     currency_symbol: "৳",
     announcement_bar: "",
@@ -458,95 +458,176 @@ export function seedDatabase(options?: {
     }
   }
 
-  // 8. Seed Default CMS Pages (editable in Admin -> CMS Pages)
+  // 8. Seed Default CMS Pages (plain English per Layout 8 & Copy 1–5; editable in Admin -> CMS Pages)
   const defaultPages = [
     {
       id: "page_about",
       slug: "about",
       title: "About DRIP 4",
-      excerpt: "Dhaka-born heavy streetwear engineered for drape, structure, and longevity.",
+      excerpt: "Streetwear hoodies, full sleeves, and chunky knit sweaters from Dhaka.",
       contentMarkdown: `# About DRIP 4
 
-DRIP 4 is a contemporary streetwear house built around heavyweight fabrics, considered proportions, and tactile presentation.
+DRIP 4 is a streetwear label based in Dhaka, Bangladesh. We focus on small drops with strong silhouettes, clean graphics, and pieces you can inspect from every angle before you order.
 
-## Our Philosophy
-Every piece on the rail is produced in controlled batches with attention to fabric weight, boxy silhouette balance, and clean graphic placement.
+## What we make
+- **Hoodies:** The heavyweight [Chocolate Hoodie · 4](/products/chocolate-hoodie) with a raw hem and stitched back 4, and the [Bredrin Black Hoodie](/products/bredrin-black-hoodie) with red shoulder panels.
+- **Full Sleeves:** Boxy [Black](/products/black-full-sleeve) and [White](/products/white-full-sleeve) Adrenaline full sleeve tees with script down both arms.
+- **Knitwear:** Chunky ribbed [Blue](/products/blue-pullover-sweater) and [Yellow](/products/yellow-pullover-sweater) pullover sweaters for cool Dhaka evenings.
 
-## Studio & Quality
-All garments are inspected in Dhaka before dispatch and packed in protective studio sleeves.`,
+## How we ship
+Every order is checked and packed in Dhaka before handover to the courier. You can pay Cash on Delivery anywhere in Bangladesh, and exchange your size after delivery if the fit is not right.
+
+Browse the full [shop](/shop) or read our [size guide](/size-guide) before you pick a piece.`,
       sortOrder: 1,
     },
     {
       id: "page_shipping_returns",
       slug: "shipping-returns",
-      title: "Shipping & Returns",
-      excerpt: "Bangladesh delivery timelines, studio pickup, and our 7-day return & exchange policy.",
-      contentMarkdown: `# Shipping & Returns
+      title: "Delivery, Exchange & Returns",
+      excerpt: "Delivery fees and times across Bangladesh, plus how to exchange a size or request a return.",
+      contentMarkdown: `# Delivery, Exchange & Returns
 
-## Delivery Windows
-- **Inside Dhaka**: 1–2 business days (Free over ৳3,000)
-- **Outside Dhaka**: 3–5 business days nationwide (Free over ৳4,000)
-- **Studio Pickup**: Ready within 24 hours once confirmation is sent
+We deliver across all 64 districts in Bangladesh from Dhaka, with Cash on Delivery available nationwide.
 
-## Returns & Exchanges
-Unworn items with original hang-tags may be requested for return or size exchange within **7 days** of delivery directly from your [Account](/account) page.`,
+## Delivery fees and times
+| Area | Standard fee | Free delivery over | Usual delivery time |
+| --- | --- | --- | --- |
+| Inside Dhaka | ৳80 | ৳3,000 | 1–2 business days |
+| Outside Dhaka | ৳150 | ৳4,000 | 3–5 business days |
+| Dhaka Studio Pickup | Free | Always free | Ready after confirmation |
+
+*Note: Exact fees and thresholds are always shown live at [checkout](/checkout) before you confirm your order.*
+
+## How to exchange a size (step by step)
+1. Open the private order link sent in your confirmation message (or sign in to your [Account](/account)).
+2. Choose **Exchange**, pick the replacement size you want, and tell us briefly why.
+3. Keep the piece unworn with its original hang-tag attached.
+4. Once our team receives the piece back, we ship the replacement size right away.
+
+## What can be returned or exchanged
+- Requests can be made within **7 days** of delivery.
+- Items must be unworn, unwashed, and have their hang-tags attached.
+- Items that have been worn, washed, altered, or damaged after delivery cannot be returned.
+
+## Refunds
+- If you paid online or via bKash/Nagad and your return is approved (or a prepaid order cannot be delivered), we send the refund back to the same payment method or as store credit after we check the returned item.
+- If you paid with a gift card, that amount goes straight back onto your gift card.`,
       sortOrder: 2,
     },
     {
       id: "page_faq",
       slug: "faq",
-      title: "Frequently Asked Questions",
-      excerpt: "Sizing guidance, care instructions, payment verification, and order tracking.",
-      contentMarkdown: `# Frequently Asked Questions
+      title: "Questions & Answers",
+      excerpt: "Quick answers about DRIP 4 sizes, cash on delivery, bKash and Nagad payment, delivery time, exchanges, and order tracking.",
+      contentMarkdown: `# Questions & Answers
 
-## How do DRIP 4 garments fit?
-Our hoodies, full sleeves, and pullovers feature a modern relaxed-to-boxy cut. Order your usual size for the intended drape, or size down for a closer fit.
+Direct answers to the most common questions about DRIP 4 pieces, delivery, payment, and exchanges.
 
-## How does manual bKash / Nagad verification work?
-Select bKash or Nagad at checkout, send the exact order total to the displayed merchant number, and enter your Transaction ID (TrxID). Our team verifies payments quickly and moves your order to dispatch.
+## Sizing & care
 
-## How can I track my order?
-Visit the [Track Order](/orders/track) page with your order number (e.g. \`D4-YYYYMMDD-XXXX\`) and the phone number or email used at checkout.`,
+### Which size should I take?
+Every DRIP 4 piece comes in **S, M, L, and XL**. Our hoodies and full sleeves have a relaxed, boxy fit — pick your usual size for that drape, or size down if you prefer a closer fit. See our [Size Guide](/size-guide) to measure a garment you already wear.
+
+### Is the photo the real colour?
+Yes — we shoot our garments in studio lighting and show both hanger views and lookbook photos. Slight differences can appear depending on your phone screen brightness and colour profile.
+
+### How do I wash printed hoodies and full sleeves?
+Turn the garment inside out, wash cold on a gentle cycle, avoid bleach, and dry in the shade. Never iron directly over printed graphics or sleeve lettering.
+
+## Delivery
+
+### What does delivery cost and how long does it take?
+Inside Dhaka delivery is **৳80** (usually 1–2 business days; free on orders over ৳3,000). Outside Dhaka delivery is **৳150** (usually 3–5 business days; free on orders over ৳4,000).
+
+## Payment
+
+### Can I pay Cash on Delivery?
+Yes — Cash on Delivery is available across all 64 districts of Bangladesh. New COD orders are confirmed briefly by phone or SMS code before packing.
+
+### How do I pay with bKash or Nagad?
+When bKash or Nagad is enabled at checkout, send the exact order total to the number shown on screen, then enter your Transaction ID (TrxID) and the last 4 digits of the number you sent from. Our team checks it and notifies you once approved.
+
+### What if I typed the wrong TrxID?
+Do not place a second order. Reply to our confirmation call or message us from the [Contact](/pages/contact) page with your order number and the correct TrxID so we can check it right away.
+
+## After the order
+
+### How do I track, change, or cancel my order?
+Use your private order link or visit [Track Order](/orders/track) with your order number and phone number. You can cancel your order in one tap directly from your order link any time before we start packing it.
+
+### How do I exchange a size?
+After delivery, open your private order link (or [Account](/account)) within **7 days** and submit a size exchange request.`,
       sortOrder: 3,
     },
     {
       id: "page_contact",
       slug: "contact",
-      title: "Contact Studio",
-      excerpt: "Reach DRIP 4 support for sizing help, order inquiries, or wholesale conversations.",
+      title: "Contact DRIP 4",
+      excerpt: "Reach DRIP 4 in Dhaka for sizing help, order updates, delivery questions, or size exchanges.",
       contentMarkdown: `# Contact DRIP 4
 
-Need help with sizing, an active shipment, or a manual payment reference?
+Have a question about a size, an active order, or a payment check? Include your order number (for example \`D4-20261229-XXXXXX\`) if you are asking about an existing order so we can look it up quickly.
 
-- **Email**: support@drip4.store
-- **Phone / WhatsApp**: +880 1700-000000
-- **Hours**: Saturday – Thursday, 11:00 AM – 8:00 PM (BST)
+## Self-service links
+- **Check order status:** [Track your order](/orders/track)
+- **Sizing help:** [Read the Size Guide](/size-guide)
+- **Delivery & exchange steps:** [Delivery, Exchange & Returns](/pages/shipping-returns)
+- **Common questions:** [Questions & Answers](/pages/faq)
 
-Include your order number when writing about an existing purchase.`,
+## Direct support
+Our active phone, WhatsApp, email, and support hours are shown in the footer whenever our desk is open. You can also manage exchanges and cancellations directly from your private order confirmation link.`,
       sortOrder: 4,
     },
     {
       id: "page_privacy",
       slug: "privacy-policy",
       title: "Privacy Policy",
-      excerpt: "How DRIP 4 handles order records, customer accounts, and data exports.",
+      excerpt: "How DRIP 4 collects, uses, and protects your order, delivery, and contact details.",
       contentMarkdown: `# Privacy Policy
 
-We collect only the contact, delivery, and order records required to fulfill your purchases, support returns, and improve store operations.
+We only collect the details we need to confirm, pack, deliver, and support your DRIP 4 orders.
 
-- Passwords are stored using salted scrypt cryptographic hashing.
-- We never store raw payment card numbers or CVVs.
-- Registered customers may download a copy of their personal account data anytime from the [Account](/account) page.`,
+## What information we collect
+- **Order details:** Your name, Bangladesh mobile number, delivery address, optional email, and the items you ordered.
+- **Payment references:** For bKash/Nagad or online payments, we keep only the transaction reference and payment status. We never see or store card numbers or mobile banking PINs.
+- **Account details (optional):** If you create an account, we keep your saved addresses, order history, wishlist, and loyalty points.
+
+## How we use your information
+- To confirm Cash on Delivery orders and send order updates by SMS or email.
+- To hand your delivery name, phone, and address to our delivery courier so the rider can reach you.
+- To process size exchanges, returns, and refunds.
+
+## Your choices
+- You can shop as a guest without creating an account.
+- If you create an account, you can download a copy of your saved data anytime from the [Account](/account) page.
+- We do not sell your phone number or email address to third parties.
+
+*Draft policy for DRIP 4. The store owner should review and approve final legal wording before launch.*`,
       sortOrder: 5,
     },
     {
       id: "page_terms",
       slug: "terms",
-      title: "Terms of Service",
-      excerpt: "Store terms covering pricing, inventory reservations, payments, and returns.",
-      contentMarkdown: `# Terms of Service
+      title: "Terms & Conditions",
+      excerpt: "Plain-language terms for ordering, prices in BDT, delivery, cash on delivery, and exchanges at DRIP 4.",
+      contentMarkdown: `# Terms & Conditions
 
-All prices are listed in Bangladeshi Taka (BDT / ৳) and verified server-side at checkout. Inventory is deducted atomically upon order placement, and cancelled or refunded orders are reconciled transparently in our ledger.`,
+By placing an order on DRIP 4, you agree to these plain-language store terms.
+
+## Prices & availability
+- All prices are shown in Bangladeshi Taka (BDT / ৳).
+- The final total — including delivery fee and any discount — is always calculated and shown clearly before you tap **Place Order**.
+- Stock is checked when you place your order. If an item sells out before we pack it, we will contact you promptly and refund any prepaid amount.
+
+## Order confirmation & delivery
+- Cash on Delivery orders may require a brief phone call or SMS confirmation before packing.
+- Delivery times are estimates and may shift during public holidays, heavy rain, or courier disruptions.
+
+## Cancellations, exchanges & returns
+- You can cancel an order before packing begins from your private order link or [Account](/account).
+- Eligible size exchanges and returns follow our [Delivery, Exchange & Returns](/pages/shipping-returns) policy.
+
+*Draft terms for DRIP 4. The store owner should review and approve final legal wording before launch.*`,
       sortOrder: 6,
     },
   ];
@@ -856,6 +937,240 @@ All prices are listed in Bangladeshi Taka (BDT / ৳) and verified server-side a
     if (!existing) {
       db.insert(schema.featureFlags)
         .values({ ...flag, updatedAt: now })
+        .run();
+    }
+  }
+
+  // 11. Seed Copy 8 Starter Blog Posts (idempotent by slug; post #8 kept as draft pending studio photos)
+  const defaultPosts: {
+    id: string;
+    slug: string;
+    title: string;
+    excerpt: string;
+    contentMarkdown: string;
+    coverImage: string;
+    coverAlt: string;
+    categorySlug: string;
+    relatedProductSlugs: string[];
+    status: "draft" | "published";
+  }[] = [
+    {
+      id: "post_hoodie_size_tape",
+      slug: "how-to-find-your-hoodie-size-with-a-tape-measure",
+      title: "How to find your hoodie size with a tape measure",
+      excerpt:
+        "Measure a hoodie you already love flat on a bed in under two minutes so you pick S, M, L, or XL with confidence.",
+      coverImage: "/lookbook/chocolate-hoodie-back.jpeg",
+      coverAlt: "Chocolate Hoodie back showing relaxed boxy drape",
+      categorySlug: "hoodies",
+      relatedProductSlugs: ["chocolate-hoodie", "bredrin-black-hoodie"],
+      status: "published",
+      contentMarkdown: `Measuring a hoodie you already own is the fastest way to avoid ordering the wrong size online.
+
+## What you need
+1. A soft tape measure (or a ruler and a piece of string).
+2. One hoodie from your wardrobe whose fit you like.
+3. A flat surface like a bed or table.
+
+## Three measurements that matter
+| Measurement | Where to measure | Why it matters |
+| --- | --- | --- |
+| Chest width | Straight across from armpit to armpit | Controls how relaxed or close the torso feels |
+| Body length | Top of shoulder beside collar down to hem | Decides whether the hoodie hits your hip or sits cropped |
+| Sleeve length | Shoulder seam to the end of the cuff | Matters most if you have longer arms |
+
+## Choosing between boxy and closer fits
+Both the [Chocolate Hoodie · 4](/products/chocolate-hoodie) and the [Bredrin Black Hoodie](/products/bredrin-black-hoodie) come in sizes **S, M, L, and XL**. Take your usual size for an easy streetwear drape, or go down one size if you want less room across the shoulders.
+
+Still unsure? Check our [Size Guide](/size-guide) or browse all [Hoodies](/shop/hoodies).`,
+    },
+    {
+      id: "post_oversized_boxy_regular",
+      slug: "oversized-boxy-or-regular-which-fit-is-for-you",
+      title: "Oversized, boxy or regular: which fit is for you?",
+      excerpt:
+        "Understand the real difference between boxy, oversized, and regular streetwear cuts before picking your next tee or hoodie.",
+      coverImage: "/lookbook/black-full-sleeve-front.jpeg",
+      coverAlt: "Boxy Black Full Sleeve Adrenaline tee worn in studio",
+      categorySlug: "full-sleeves",
+      relatedProductSlugs: ["black-full-sleeve", "white-full-sleeve"],
+      status: "published",
+      contentMarkdown: `A boxy tee and an oversized tee do not hang the same way, even when both feel roomy across the chest.
+
+## How the three fits compare
+| Fit style | Width | Length | Best look |
+| --- | --- | --- | --- |
+| Regular | Close to body | Standard hip length | Neat, everyday layering |
+| Boxy | Wide chest & dropped shoulders | Slightly cleaner waist length | Structured silhouette without looking baggy |
+| Oversized | Wide chest & sleeves | Longer hem | Loose, relaxed street layering |
+
+## Why we cut our Adrenaline full sleeves boxy
+A boxy cut lets graphics down both sleeves sit flat and readable without excess fabric bunching at your waist. Both the [Black Full Sleeve · Adrenaline](/products/black-full-sleeve) and [White Full Sleeve · Adrenaline](/products/white-full-sleeve) use this silhouette.
+
+Explore all [Full Sleeves](/shop/full-sleeves) or compare sizing on the [Size Guide](/size-guide).`,
+    },
+    {
+      id: "post_gsm_dhaka_winter",
+      slug: "what-gsm-means-for-a-dhaka-winter",
+      title: "What GSM means, and which weight suits a Dhaka winter",
+      excerpt:
+        "A plain-English guide to fabric weight (GSM) so you do not overheat in mild November evenings or freeze in January.",
+      coverImage: "/lookbook/chocolate-hoodie-front-light.jpeg",
+      coverAlt: "Close-up of heavyweight chocolate fleece cuff and hem",
+      categorySlug: "hoodies",
+      relatedProductSlugs: ["chocolate-hoodie", "blue-pullover-sweater"],
+      status: "published",
+      contentMarkdown: `**GSM** stands for grams per square metre — it simply tells you how dense and heavy a knitted fabric is.
+
+## Quick GSM guide for Bangladesh weather
+| GSM range | Feel | Best time of year in Dhaka |
+| --- | --- | --- |
+| 180–220 GSM | Breathable, structured tee | Year-round evenings and AC rooms |
+| 240–280 GSM | Mid-weight fleece or knit | November and February |
+| 320+ GSM | Heavyweight fleece | Cool December and January nights |
+
+## Picking your winter layer
+- For breezy late-autumn evenings, start with a boxy full sleeve or a breathable chunky knit like the [Blue Pullover Sweater](/products/blue-pullover-sweater).
+- For cold January nights on a bike or rooftop, reach for structured heavyweight fleece like the [Chocolate Hoodie · 4](/products/chocolate-hoodie).
+
+Browse our [Hoodies](/shop/hoodies) and [Knitwear](/shop/knitwear) collections.`,
+    },
+    {
+      id: "post_wash_printed_hoodie",
+      slug: "how-to-wash-a-printed-hoodie-so-the-print-lasts",
+      title: "How to wash a printed hoodie so the print lasts",
+      excerpt:
+        "Five simple wash habits that keep screen prints sharp, stop fleece from pilling, and prevent shrinkage.",
+      coverImage: "/lookbook/bredrin-hoodie-front.jpeg",
+      coverAlt: "Bredrin Black Hoodie with chest print and red panels",
+      categorySlug: "hoodies",
+      relatedProductSlugs: ["bredrin-black-hoodie", "black-full-sleeve"],
+      status: "published",
+      contentMarkdown: `Most cracked prints and faded dark hoodies happen in the wash, not while wearing them.
+
+## 5 habits that protect prints and fleece
+1. **Turn the piece inside out** before washing so the graphic does not rub against zippers or the drum.
+2. **Wash cold** with mild liquid detergent — hot water loosens ink and shrinks cotton blends.
+3. **Skip bleach and harsh stain removers** on dark colours like black and chocolate.
+4. **Dry in the shade** on a flat surface or broad hanger instead of harsh midday sun.
+5. **Never iron directly on the print.** If needed, steam lightly from the inside.
+
+These steps apply to printed pieces like the [Bredrin Black Hoodie](/products/bredrin-black-hoodie) and both [Adrenaline Full Sleeves](/products/black-full-sleeve). Browse all [Hoodies](/shop/hoodies).`,
+    },
+    {
+      id: "post_full_sleeve_or_hoodie",
+      slug: "full-sleeve-or-hoodie-what-to-wear-november-to-february",
+      title: "Full sleeve or hoodie: what to wear from November to February",
+      excerpt:
+        "Dhaka weather shifts fast between afternoon sun and night breeze. Here is how to pick between a full sleeve, sweater, and hoodie.",
+      coverImage: "/lookbook/white-full-sleeve-front.jpeg",
+      coverAlt: "Off-White Full Sleeve Adrenaline tee worn casually",
+      categorySlug: "full-sleeves",
+      relatedProductSlugs: ["white-full-sleeve", "yellow-pullover-sweater"],
+      status: "published",
+      contentMarkdown: `In Bangladesh, midday in December can still feel warm while evening rides drop several degrees in an hour.
+
+## Month-by-month layering
+- **November:** A boxy full sleeve like the [White Full Sleeve · Adrenaline](/products/white-full-sleeve) keeps you comfortable in daytime sun and cool after sunset.
+- **December:** Pair a knit layer such as the [Yellow Pullover Sweater](/products/yellow-pullover-sweater) over a light tee.
+- **January:** Go straight for heavyweight fleece hoodies for early mornings and late nights.
+- **February:** Switch back to full sleeves as afternoon temperatures climb.
+
+See all [Full Sleeves](/shop/full-sleeves) or explore the full [DRIP 4 collection](/shop).`,
+    },
+    {
+      id: "post_style_chocolate_hoodie",
+      slug: "5-ways-to-style-a-chocolate-brown-hoodie",
+      title: "5 ways to style a chocolate brown hoodie",
+      excerpt:
+        "Chocolate brown pairs cleanly with black, off-white, washed denim, and earthy neutrals. Here are five easy outfits.",
+      coverImage: "/lookbook/chocolate-hoodie-front-dark.jpeg",
+      coverAlt: "Chocolate Hoodie styled under studio lighting",
+      categorySlug: "hoodies",
+      relatedProductSlugs: ["chocolate-hoodie", "white-full-sleeve"],
+      status: "published",
+      contentMarkdown: `A rich chocolate brown hoodie works as a neutral just like black, while feeling warmer and more distinctive.
+
+## Five effortless combinations
+1. **Cream & off-white contrast:** Layer the [White Full Sleeve · Adrenaline](/products/white-full-sleeve) underneath so a clean off-white hem peeks below the raw edge of the [Chocolate Hoodie · 4](/products/chocolate-hoodie).
+2. **All-black base:** Pair with relaxed black cargos or wide-leg denim and monochrome sneakers.
+3. **Washed blue denim:** Mid-wash or vintage faded jeans brighten the deep chocolate fleece.
+4. **Stone or khaki trousers:** Warm beige tones create a tonal streetwear palette without effort.
+5. **Under a dark overshirt or jacket:** Let the structured hood sit cleanly over a charcoal collar on cold nights.
+
+Shop the [Chocolate Hoodie · 4](/products/chocolate-hoodie) or see all [Hoodies](/shop/hoodies).`,
+    },
+    {
+      id: "post_how_cod_works",
+      slug: "how-cash-on-delivery-works-at-drip-4",
+      title: "How cash on delivery works at DRIP 4",
+      excerpt:
+        "From tapping Place Order to handing cash to the rider — everything to expect when ordering Cash on Delivery in Bangladesh.",
+      coverImage: "/lookbook/knit-sweaters-duo.jpeg",
+      coverAlt: "DRIP 4 cobalt blue and butter yellow knit pullover sweaters",
+      categorySlug: "knitwear",
+      relatedProductSlugs: ["blue-pullover-sweater", "yellow-pullover-sweater"],
+      status: "published",
+      contentMarkdown: `Most shoppers in Bangladesh prefer paying in cash when the parcel reaches their door — so we built our checkout around making Cash on Delivery clear and fast.
+
+## Step by step
+1. **Pick your piece and size** — try the [Blue Pullover Sweater](/products/blue-pullover-sweater) or [Yellow Pullover Sweater](/products/yellow-pullover-sweater) in S, M, L, or XL.
+2. **Enter your name, mobile number, and district/area** at [checkout](/checkout). No email or account is needed for COD.
+3. **See your exact delivery fee upfront** — Inside Dhaka is ৳80 (free over ৳3,000) and Outside Dhaka is ৳150 (free over ৳4,000).
+4. **Confirm your order:** Our team gives a quick confirmation call (or you can confirm via SMS code on your private order page) before packing.
+5. **Pay the rider on delivery:** Keep the exact cash total ready when the courier arrives.
+
+Need to check an active parcel? Visit [Track Order](/orders/track) or browse [Knitwear](/shop/knitwear).`,
+    },
+    {
+      id: "post_how_we_make_a_drop",
+      slug: "how-we-make-a-drop-from-sketch-to-parcel",
+      title: "How we make a drop, from sketch to parcel",
+      excerpt: "Behind the scenes of a DRIP 4 drop — draft awaiting real studio and workshop photos from the owner.",
+      coverImage: "/lookbook/chocolate-hoodie-back.jpeg",
+      coverAlt: "DRIP 4 studio sample preview",
+      categorySlug: "hoodies",
+      relatedProductSlugs: ["chocolate-hoodie", "bredrin-black-hoodie"],
+      status: "draft",
+      contentMarkdown: `*Draft held pending real behind-the-scenes photos and confirmed production notes from the DRIP 4 team.*
+
+## 1. Concept & silhouette
+Add real sketch photos and fit notes before publishing.
+
+## 2. Fabric & sample testing
+Add real fabric swatch and wash-test photos before publishing.
+
+## 3. Packing & quality check
+Add real packing desk photos before publishing.`,
+    },
+  ];
+
+  for (const post of defaultPosts) {
+    const existing = db
+      .select({ id: schema.posts.id })
+      .from(schema.posts)
+      .where(eq(schema.posts.slug, post.slug))
+      .get();
+    if (!existing) {
+      db.insert(schema.posts)
+        .values({
+          id: post.id,
+          slug: post.slug,
+          title: post.title,
+          excerpt: post.excerpt,
+          contentMarkdown: post.contentMarkdown,
+          coverImage: post.coverImage,
+          coverAlt: post.coverAlt,
+          authorName: "DRIP 4 Studio",
+          categorySlug: post.categorySlug,
+          relatedProductSlugsJson: JSON.stringify(post.relatedProductSlugs),
+          status: post.status,
+          seoTitle: `${post.title} | DRIP 4`,
+          seoDescription: post.excerpt,
+          publishedAt: post.status === "published" ? now : null,
+          createdAt: now,
+          updatedAt: now,
+        })
         .run();
     }
   }

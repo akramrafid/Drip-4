@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { categories, cmsPages, products } from "@/db/schema";
+import { categories, cmsPages, posts, products } from "@/db/schema";
 import { getOrderByNumberAndAccessKey } from "@/lib/domain/orders-service";
 import { findRedirectForPath } from "@/lib/domain/redirects-service";
 
@@ -56,8 +56,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 4. True HTTP 404 for unknown /shop/[category], /products/[slug], /pages/[slug] (Task 5.1)
-  const slugMatch = pathname.match(/^\/(shop|products|pages)\/([^/]+)$/);
+  // 4. True HTTP 404 for unknown /shop/[category], /products/[slug], /pages/[slug], /blog/[slug] (Task 5.1 & 6.7)
+  const slugMatch = pathname.match(/^\/(shop|products|pages|blog)\/([^/]+)$/);
   if (slugMatch) {
     let slug: string;
     try {
@@ -84,6 +84,13 @@ export function proxy(request: NextRequest) {
         .where(eq(cmsPages.slug, slug))
         .get();
       found = row?.status === "published";
+    } else if (slugMatch[1] === "blog") {
+      const row = db
+        .select({ status: posts.status })
+        .from(posts)
+        .where(eq(posts.slug, slug))
+        .get();
+      found = row?.status === "published";
     }
 
     if (!found) {
@@ -95,5 +102,11 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/shop/:path*", "/products/:slug", "/pages/:slug", "/orders/:orderNumber"],
+  matcher: [
+    "/shop/:path*",
+    "/products/:slug",
+    "/pages/:slug",
+    "/blog/:slug",
+    "/orders/:orderNumber",
+  ],
 };

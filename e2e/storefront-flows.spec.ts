@@ -539,11 +539,13 @@ test.describe.serial("Core storefront, admin, guest tracking & Bangladesh checko
     // Run the full HTTP/DOM SEO crawl once on desktop project so suite stays fast
     if (testInfo.project.name !== "desktop") return;
 
-    // 5.1: True HTTP 404s for unknown products, categories, and CMS pages
+    // 5.1 & 6.7: True HTTP 404s for unknown products, categories, CMS pages, and draft/unknown blog posts
     for (const badPath of [
       "/products/does-not-exist",
       "/pages/nope",
       "/shop/does-not-exist",
+      "/blog/does-not-exist",
+      "/blog/how-we-make-a-drop-from-sketch-to-parcel",
     ]) {
       const res = await request.get(badPath);
       expect(res.status(), `${badPath} must return 404`).toBe(404);

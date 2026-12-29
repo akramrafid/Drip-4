@@ -947,3 +947,29 @@ export const redirects = sqliteTable(
   },
   (table) => [uniqueIndex("redirects_from_path_unique").on(table.fromPath)],
 );
+
+export const posts = sqliteTable(
+  "posts",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    excerpt: text("excerpt"),
+    contentMarkdown: text("content_markdown").notNull(),
+    coverImage: text("cover_image"),
+    coverAlt: text("cover_alt"),
+    authorName: text("author_name").notNull().default("DRIP 4 Studio"),
+    categorySlug: text("category_slug"),
+    relatedProductSlugsJson: text("related_product_slugs_json").notNull().default("[]"),
+    status: text("status").$type<"draft" | "published">().notNull().default("draft"),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    publishedAt: text("published_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("posts_slug_unique").on(table.slug),
+    index("posts_status_published_idx").on(table.status, table.publishedAt),
+  ],
+);

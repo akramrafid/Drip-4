@@ -234,3 +234,53 @@ export function buildProductJsonLd(params: {
     "@graph": [productGroup, breadcrumbList],
   };
 }
+
+export function buildArticleJsonLd(params: {
+  slug: string;
+  title: string;
+  description: string;
+  authorName: string;
+  coverImage?: string | null;
+  publishedAt?: string | null;
+  updatedAt: string;
+}) {
+  const siteUrl = getSiteUrl();
+  const url = `${siteUrl}/blog/${params.slug}`;
+
+  const article: Record<string, unknown> = {
+    "@type": "Article",
+    "@id": `${url}#article`,
+    headline: params.title,
+    description: params.description,
+    url,
+    author: {
+      "@type": "Organization",
+      name: params.authorName || "DRIP 4 Studio",
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "DRIP 4",
+      logo: {
+        "@type": "ImageObject",
+        url: toAbsoluteMediaUrl(DEFAULT_OG_IMAGE),
+      },
+    },
+    datePublished: params.publishedAt || params.updatedAt,
+    dateModified: params.updatedAt,
+    image: toAbsoluteMediaUrl(params.coverImage || DEFAULT_OG_IMAGE),
+  };
+
+  const breadcrumbList = {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${siteUrl}/` },
+      { "@type": "ListItem", position: 2, name: "Journal", item: `${siteUrl}/blog` },
+      { "@type": "ListItem", position: 3, name: params.title, item: url },
+    ],
+  };
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [article, breadcrumbList],
+  };
+}

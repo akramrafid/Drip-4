@@ -12,6 +12,7 @@ import {
   listRailProducts,
   listRelatedPublishedProducts,
 } from "@/lib/domain/catalog-service";
+import { getPublishedPostBySlug, listPublishedPosts } from "@/lib/domain/blog-service";
 import { getPublishedCmsPageBySlug } from "@/lib/domain/cms-service";
 import { getFeatureFlagsMap } from "@/lib/domain/feature-flags";
 import {
@@ -127,4 +128,18 @@ export async function getCachedSizeCharts() {
   cacheTag("catalog");
   cacheLife("minutes");
   return getDb().select().from(sizeCharts).all();
+}
+
+export async function getCachedPublishedPosts() {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife("minutes");
+  return listPublishedPosts();
+}
+
+export async function getCachedPostBySlug(slug: string) {
+  "use cache";
+  cacheTag("catalog");
+  cacheLife("minutes");
+  return getPublishedPostBySlug(slug);
 }

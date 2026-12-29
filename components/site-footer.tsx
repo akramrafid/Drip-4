@@ -129,6 +129,11 @@ export function SiteFooter({
                 </Link>
               </li>
               <li>
+                <Link href="/blog" className="transition-colors hover:text-foreground">
+                  Journal
+                </Link>
+              </li>
+              <li>
                 <Link href="/pages/privacy-policy" className="transition-colors hover:text-foreground">
                   Privacy policy
                 </Link>

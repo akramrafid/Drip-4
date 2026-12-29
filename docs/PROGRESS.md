@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-5-seo` (branched from `phase-4-storefront`)
+Branch: `phase-6-content` (branched from `phase-5-seo`)
 Last updated: 2026-12-29
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -100,9 +100,17 @@ Last updated: 2026-12-29
 - **5.7 (Slim Page Payloads):** Removed the full `products` array from `getStorefrontShellData()`, `StoreShell`, `SiteHeader`, and `ProductDetailClient`; filtered `productMedia` & `productVariants` by `inArray(productId)` in `hydrateProducts()`; attached `availableSizes` directly onto `HydratedCartLine`; switched header search to debounced `GET /api/products?q=...&compact=1&limit=8`; capped Home rail at 12 `showOnRail` items.
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `65/65` Vitest tests across `9` files, `63/63` routes built); `npm run test:e2e` passed (`14/14` mobile + desktop flows including Flow 7 verifying HTTP 404/308 codes, robots, full sitemap crawl for 200/unique title/unique desc/1 H1/canonical/indexability, noindex pages, `ProductGroup` JSON-LD parity, and zero `new Date()` server warnings).
 
+### Phase 6 — Photos, Words & Content (`phase-6-content`)
+- **Pre-migration DB backup:** `backups/drip4-2026-12-29T11-12-22-435Z.db`; additive migration `db/migrations/0007_silky_namor.sql` (`posts` table + SQL cleanup deleting the 3 marked/watermarked lookbook rows from `product_media` and clearing placeholder `support@drip4.store` / `+880 1700-000000` values from `store_settings`).
+- **6.1 (Photo Cleanup):** Removed `/lookbook/bredrin-hoodie-side.jpeg`, `/lookbook/adrenaline-duo-hanger.jpeg`, and `/lookbook/chocolate-hoodie-side.jpeg` from `lib/catalog.ts`, `db/seed.ts`, and `product_media`; documented remaining photo requests in `docs/CONTENT_CALENDAR.md`.
+- **6.2–6.6 (Honest Plain-English Copy & Info Pages):** Rewrote `about`, `shipping-returns`, `faq`, `contact`, `privacy-policy`, and `terms` in plain English per Copy 1–5 & Layout 8 (zero fake contact placeholders, zero `"salted scrypt"` / `"deducted atomically"` jargon) and tightened `lib/catalog.ts` Copy 3 product copy.
+- **6.7 (Safe Markdown & Blog CMS):** Built `components/safe-markdown.tsx` supporting headings (max 1 H1), bold/italic/code, bullet lists, numbered lists, Markdown tables, images with alt text, and safe internal/external links with zero raw HTML; built `lib/domain/blog-service.ts`, `/blog` & `/blog/[slug]` with `Article` + `BreadcrumbList` JSON-LD, true HTTP 404 on unknown/draft blog posts in `proxy.ts`, sitemap integration, `/api/admin/posts` CRUD, and Blog Posts management inside `components/admin/cms-panel.tsx`. Seeded Copy 8 posts 1–7 as published and post #8 as `draft` pending client studio photos.
+- **6.8 (Keyword & Content Calendar):** Created `docs/CONTENT_CALENDAR.md` with Copy 8 briefs and SEO 6 keyword verification checklist.
+- **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `68/68` Vitest tests across `10` files, `66/66` routes built); `npm run test:e2e` passed (`14/14` mobile + desktop flows including `/blog`, all 7 published blog articles crawled via `/sitemap.xml`, and HTTP 404 for draft/unknown blog posts).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 6 — Photos, Words & Content** (`phase-6-content`: tasks 6.1–6.8, Copy 1–8, safe Markdown upgrade, Blog `/blog` + `/blog/[slug]` + Admin Blog CMS).
+- **Phase 7 — Admin Work the Staff Need Every Day** (`phase-7-admin`: tasks 7.1–7.12).

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { listPublishedPosts } from "@/lib/domain/blog-service";
 import { listAllCategories, listPublishedProducts } from "@/lib/domain/catalog-service";
 import { listAllPublishedCmsPages } from "@/lib/domain/cms-service";
 import { getSiteUrl } from "@/lib/seo/metadata";
@@ -12,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = listPublishedProducts();
   const categories = listAllCategories().filter((c) => c.isVisible);
   const pages = listAllPublishedCmsPages();
+  const blogPosts = listPublishedPosts();
 
   const latestProductUpdate = products.reduce<Date | undefined>((latest, p) => {
     const d = p.updatedAt ? new Date(p.updatedAt) : undefined;
@@ -37,6 +39,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: latestProductUpdate,
       changeFrequency: "monthly",
       priority: 0.6,
+    },
+    {
+      url: `${baseUrl}/blog`,
+      lastModified: latestProductUpdate,
+      changeFrequency: "weekly",
+      priority: 0.7,
     },
   ];
 
@@ -73,5 +81,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.5,
   }));
 
-  return [...staticEntries, ...categoryEntries, ...productEntries, ...cmsEntries];
+  const blogEntries: MetadataRoute.Sitemap = blogPosts.map((post) => ({
+    url: `${baseUrl}/blog/${post.slug}`,
+    lastModified: post.updatedAt ? new Date(post.updatedAt) : undefined,
+    changeFrequency: "monthly",
+    priority: 0.65,
+  }));
+
+  return [...staticEntries, ...categoryEntries, ...productEntries, ...cmsEntries, ...blogEntries];
 }
