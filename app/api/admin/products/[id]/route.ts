@@ -42,6 +42,8 @@ const patchProductSchema = z.object({
         url: z.string().min(1).max(500),
         alt: z.string().max(200),
         label: z.string().max(80).nullable().optional(),
+        width: z.number().int().min(1).max(10000).nullable().optional(),
+        height: z.number().int().min(1).max(10000).nullable().optional(),
       }),
     )
     .optional(),

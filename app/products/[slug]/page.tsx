@@ -13,6 +13,7 @@ import {
 import { listPublishedFooterPages } from "@/lib/domain/cms-service";
 import { getFeatureFlagsMap } from "@/lib/domain/feature-flags";
 import { listApprovedProductReviews } from "@/lib/domain/reviews-service";
+import { serializeJsonLd } from "@/lib/seo/json-ld";
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;
@@ -103,7 +104,7 @@ async function ProductContent({ params }: { params: Promise<{ slug: string }> })
     >
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <ProductDetailClient
         product={product}

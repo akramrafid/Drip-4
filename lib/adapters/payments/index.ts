@@ -139,10 +139,7 @@ export function processSignedPaymentWebhook(params: {
   signatureHeader: string | null | undefined;
   secretOverride?: string;
 }): { processed: boolean; duplicate: boolean; orderId: string; orderStatus: string } {
-  const secret =
-    params.secretOverride ??
-    process.env.SSLCOMMERZ_WEBHOOK_SECRET ??
-    process.env.AUTH_SECRET;
+  const secret = params.secretOverride ?? process.env.SSLCOMMERZ_WEBHOOK_SECRET;
 
   if (!verifyWebhookSignature(params.rawBody, params.signatureHeader, secret)) {
     throw new PaymentError("Invalid webhook signature.", 401);

@@ -7,6 +7,7 @@ import { recordAuditLog } from "@/lib/domain/audit";
 import { listFeatureFlags, setFeatureFlag } from "@/lib/domain/feature-flags";
 import {
   API_KEY_SCOPES,
+  assertSafeWebhookUrl,
   createApiKey,
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "create_webhook") {
+      await assertSafeWebhookUrl(body.url);
       const created = createWebhookEndpoint({
         name: body.name,
         url: body.url,
