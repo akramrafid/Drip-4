@@ -9,6 +9,7 @@ import { seedDatabase } from "@/db/seed";
 import { dispatchCourierShipment } from "@/lib/adapters/couriers";
 import { authenticateUser, registerUser } from "@/lib/domain/auth";
 import { listPublishedProducts } from "@/lib/domain/catalog-service";
+import { confirmCodOrder } from "@/lib/domain/cod-service";
 import { isFeatureEnabled, setFeatureFlag } from "@/lib/domain/feature-flags";
 import {
   authenticateApiKeyHeader,
@@ -136,6 +137,13 @@ describe("Phase 3 (P2) API Keys, Signed Webhooks, Courier Adapters, Feature Flag
       paymentMethodCode: "cod",
     });
 
+    // Confirm COD order first (Task 3.7: unconfirmed COD orders cannot be booked with couriers)
+    confirmCodOrder({
+      orderId: placed.order.id,
+      confirmedBy: `staff:${owner.email}`,
+      actor: { id: owner.id, email: owner.email, role: owner.role },
+    });
+
     // Live mode without env credentials MUST fail honestly
     await expect(
       dispatchCourierShipment({
@@ -201,6 +209,7 @@ describe("Phase 3 (P2) API Keys, Signed Webhooks, Courier Adapters, Feature Flag
     });
     expect(getUserLoyaltyBalance(member.id).balance).toBe(0);
     const ownerActor = { id: owner.id, email: owner.email, role: owner.role };
+    confirmCodOrder({ orderId: o1.order.id, confirmedBy: "staff:owner", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "packing", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
     updateOrderAdmin({

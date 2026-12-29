@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt, lte } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notificationLogs, notificationTemplates } from "@/db/schema";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
+import { normalizeBangladeshPhone } from "@/lib/domain/phone";
 
 const SENSITIVE_EVENT_KEYS = new Set([
   "password_reset",
@@ -12,6 +13,45 @@ const SENSITIVE_EVENT_KEYS = new Set([
 ]);
 
 const REDACTED_PREVIEW = "[Redacted sensitive security notification]";
+
+// Basic GSM-7 character set (characters outside this trigger UCS-2 / 70-char SMS limit)
+const GSM7_REGEX =
+  /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[~\]|€]*$/;
+
+export function analyzeSmsLength(text: string): {
+  length: number;
+  encoding: "gsm7" | "ucs2";
+  singleLimit: number;
+  multiLimit: number;
+  segments: number;
+  exceedsSingleSegment: boolean;
+  warning: string | null;
+} {
+  const isGsm = GSM7_REGEX.test(text);
+  const singleLimit = isGsm ? 160 : 70;
+  const multiLimit = isGsm ? 153 : 67;
+  const length = text.length;
+  const segments =
+    length === 0 ? 0 : length <= singleLimit ? 1 : Math.ceil(length / multiLimit);
+  const exceedsSingleSegment = segments > 1;
+  const warning = exceedsSingleSegment
+    ? isGsm
+      ? `This SMS is ${length} characters (${segments} SMS segments; single GSM-7 SMS limit is 160).`
+      : `This SMS uses Unicode/Bangla or special signs (like ৳) and is ${length} characters (${segments} SMS segments; single Unicode SMS limit is 70). Use "Tk" instead of "৳" to save SMS credits.`
+    : !isGsm && length > 0
+      ? `Contains Unicode/Bangla or special signs (limit is 70 chars per SMS instead of 160).`
+      : null;
+
+  return {
+    length,
+    encoding: isGsm ? "gsm7" : "ucs2",
+    singleLimit,
+    multiLimit,
+    segments,
+    exceedsSingleSegment,
+    warning,
+  };
+}
 
 function isSensitiveNotification(eventKey: string, variables?: Record<string, string>): boolean {
   if (SENSITIVE_EVENT_KEYS.has(eventKey.toLowerCase())) return true;
@@ -44,7 +84,7 @@ export function listNotificationTemplates() {
   return db
     .select()
     .from(notificationTemplates)
-    .orderBy(asc(notificationTemplates.eventKey))
+    .orderBy(asc(notificationTemplates.channel), asc(notificationTemplates.eventKey))
     .all();
 }
 
@@ -92,6 +132,7 @@ export function listNotificationLogs(limit = 80) {
       status: notificationLogs.status,
       errorMessage: notificationLogs.errorMessage,
       attempts: notificationLogs.attempts,
+      nextRetryAt: notificationLogs.nextRetryAt,
       referenceType: notificationLogs.referenceType,
       referenceId: notificationLogs.referenceId,
       createdAt: notificationLogs.createdAt,
@@ -166,10 +207,11 @@ async function deliverViaExternalAdapter(params: {
     }
   }
 
+  const normalizedPhone = normalizeBangladeshPhone(params.recipient) ?? params.recipient.trim();
   const smsUrl = process.env.SMS_WEBHOOK_URL?.trim();
   if (!smsUrl) {
     if (params.sensitive && process.env.NODE_ENV === "development") {
-      console.info(`[DRIP4 Dev SMS] To: ${params.recipient} | ${params.body}`);
+      console.info(`[DRIP4 Dev SMS] To: ${normalizedPhone} | ${params.body}`);
     }
     return { provider: "local_log", status: "logged_local", errorMessage: null };
   }
@@ -181,7 +223,7 @@ async function deliverViaExternalAdapter(params: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ to: params.recipient, message: params.body }),
+      body: JSON.stringify({ to: normalizedPhone, message: params.body }),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
@@ -203,6 +245,7 @@ async function deliverViaExternalAdapter(params: {
 
 /**
  * Renders template, persists delivery log (redacting sensitive secrets/links),
+ * schedules automatic retry on failure (up to 3 total attempts),
  * and attempts delivery safely without throwing into critical order/checkout flows.
  */
 export async function sendNotificationEvent(params: {
@@ -215,8 +258,17 @@ export async function sendNotificationEvent(params: {
   forceFailForTest?: boolean;
 }) {
   ensureSeededOnce();
-  const db = getDb();
   const channel = params.channel ?? "email";
+  const recipient =
+    channel === "sms"
+      ? (normalizeBangladeshPhone(params.recipient) ?? params.recipient.trim())
+      : params.recipient.trim();
+
+  if (!recipient) {
+    return { skipped: true, log: null };
+  }
+
+  const db = getDb();
   const sensitive = isSensitiveNotification(params.eventKey, params.variables);
   const tpl = db
     .select()
@@ -242,14 +294,19 @@ export async function sendNotificationEvent(params: {
 
   const delivery = await deliverViaExternalAdapter({
     channel,
-    recipient: params.recipient,
+    recipient,
     subject,
     body,
     sensitive,
     forceFailForTest: params.forceFailForTest,
   });
 
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  const nextRetryAt =
+    delivery.status === "failed" && !sensitive
+      ? new Date(nowDate.getTime() + 5 * 60 * 1000).toISOString()
+      : null;
   const id = crypto.randomUUID();
 
   db.insert(notificationLogs)
@@ -257,7 +314,7 @@ export async function sendNotificationEvent(params: {
       id,
       eventKey: params.eventKey,
       channel,
-      recipient: params.recipient,
+      recipient,
       subject,
       bodyPreview: sensitive ? REDACTED_PREVIEW : body.slice(0, 1200),
       variablesJson: sensitive ? null : JSON.stringify(params.variables),
@@ -265,6 +322,7 @@ export async function sendNotificationEvent(params: {
       status: delivery.status,
       errorMessage: delivery.errorMessage,
       attempts: 1,
+      nextRetryAt,
       referenceType: params.referenceType ?? null,
       referenceId: params.referenceId ?? null,
       createdAt: now,
@@ -276,7 +334,45 @@ export async function sendNotificationEvent(params: {
   return { skipped: false, log };
 }
 
-export async function retryNotificationLog(logId: string) {
+/**
+ * Dispatches an order lifecycle notification via SMS (when phone is present)
+ * and via Email (when customerEmail is non-empty).
+ */
+export async function sendOrderLifecycleNotification(params: {
+  eventKey: string;
+  customerPhone?: string | null;
+  customerEmail?: string | null;
+  variables: Record<string, string>;
+  orderId: string;
+}) {
+  const results: { sms?: unknown; email?: unknown } = {};
+  if (params.customerPhone?.trim()) {
+    results.sms = await sendNotificationEvent({
+      eventKey: params.eventKey,
+      channel: "sms",
+      recipient: params.customerPhone,
+      variables: params.variables,
+      referenceType: "order",
+      referenceId: params.orderId,
+    });
+  }
+  if (params.customerEmail?.trim()) {
+    results.email = await sendNotificationEvent({
+      eventKey: params.eventKey,
+      channel: "email",
+      recipient: params.customerEmail,
+      variables: params.variables,
+      referenceType: "order",
+      referenceId: params.orderId,
+    });
+  }
+  return results;
+}
+
+export async function retryNotificationLog(
+  logId: string,
+  options?: { forceFailForTest?: boolean; maxAttempts?: number },
+) {
   const db = getDb();
   const existing = db
     .select()
@@ -288,7 +384,6 @@ export async function retryNotificationLog(logId: string) {
     throw new Error("Sensitive security notifications cannot be replayed from logs.");
   }
 
-  // Re-render full message from live template + stored variables (not truncated bodyPreview)
   let subject = existing.subject;
   let body = existing.bodyPreview;
   if (existing.variablesJson) {
@@ -309,7 +404,7 @@ export async function retryNotificationLog(logId: string) {
         body = renderTemplate(tpl.bodyTemplate, vars);
       }
     } catch {
-      // Fallback to stored preview only for legacy rows created before variablesJson existed
+      // Fallback to stored preview only for legacy rows
     }
   }
 
@@ -318,8 +413,18 @@ export async function retryNotificationLog(logId: string) {
     recipient: existing.recipient,
     subject,
     body,
+    forceFailForTest: options?.forceFailForTest,
   });
-  const now = new Date().toISOString();
+
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  const nextAttempts = existing.attempts + 1;
+  const maxAttempts = options?.maxAttempts ?? 3;
+  const backoffMin = Math.min(60, 5 * Math.pow(2, nextAttempts - 1));
+  const nextRetryAt =
+    delivery.status === "failed" && nextAttempts < maxAttempts
+      ? new Date(nowDate.getTime() + backoffMin * 60 * 1000).toISOString()
+      : null;
 
   db.update(notificationLogs)
     .set({
@@ -328,11 +433,47 @@ export async function retryNotificationLog(logId: string) {
       provider: delivery.provider,
       status: delivery.status,
       errorMessage: delivery.errorMessage,
-      attempts: existing.attempts + 1,
+      attempts: nextAttempts,
+      nextRetryAt,
       updatedAt: now,
     })
     .where(eq(notificationLogs.id, logId))
     .run();
 
   return db.select().from(notificationLogs).where(eq(notificationLogs.id, logId)).get()!;
+}
+
+/**
+ * Task 3.10: Automatically retries failed notifications due before `now` up to `maxAttempts` (default 3).
+ */
+export async function retryFailedNotifications(options?: {
+  now?: Date;
+  maxAttempts?: number;
+  forceFailForTest?: boolean;
+}) {
+  const db = getDb();
+  const nowIso = (options?.now ?? new Date()).toISOString();
+  const maxAttempts = options?.maxAttempts ?? 3;
+  const dueRows = db
+    .select()
+    .from(notificationLogs)
+    .where(
+      and(
+        eq(notificationLogs.status, "failed"),
+        lt(notificationLogs.attempts, maxAttempts),
+        lte(notificationLogs.nextRetryAt, nowIso),
+      ),
+    )
+    .all();
+
+  const processed: (typeof notificationLogs.$inferSelect)[] = [];
+  for (const row of dueRows) {
+    if (isSensitiveNotification(row.eventKey)) continue;
+    const updated = await retryNotificationLog(row.id, {
+      forceFailForTest: options?.forceFailForTest,
+      maxAttempts,
+    });
+    processed.push(updated);
+  }
+  return processed;
 }

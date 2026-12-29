@@ -9,6 +9,7 @@ import {
   SESSION_COOKIE_NAME,
   type AuthUser,
 } from "@/lib/domain/auth";
+import { CodError } from "@/lib/domain/cod-service";
 import { InventoryError } from "@/lib/domain/inventory";
 import { IntegrationError } from "@/lib/domain/integrations-service";
 import { OrderError } from "@/lib/domain/orders-service";
@@ -186,6 +187,7 @@ export function handleApiError(err: unknown): NextResponse {
   }
   if (
     err instanceof AuthError ||
+    err instanceof CodError ||
     err instanceof IntegrationError ||
     err instanceof InventoryError ||
     err instanceof OrderError ||

@@ -11,7 +11,8 @@ import {
 } from "@/db/schema";
 import { recordAuditLog } from "@/lib/domain/audit";
 import { ensureSeededOnce, getStoreSettingsMap } from "@/lib/domain/catalog-service";
-import { getTaxConfig } from "@/lib/domain/orders-service";
+import { getTaxConfig, OrderError } from "@/lib/domain/orders-service";
+import { isManualPaymentMethodReady } from "@/lib/domain/payments-config";
 import { storeSettingsPatchSchema } from "@/lib/domain/store-settings";
 import {
   assertSameOrigin,
@@ -56,6 +57,7 @@ const patchSettingsSchema = z.object({
         description: z.string().max(300),
         instructions: z.string().max(500).nullable().optional(),
         accountDetails: z.string().max(300).nullable().optional(),
+        accountType: z.enum(["payment", "send_money", "bank"]).nullable().optional(),
         requiresReference: z.boolean(),
         isEnabled: z.boolean(),
         sandboxMode: z.boolean(),
@@ -212,12 +214,40 @@ export async function PATCH(request: Request) {
 
     if (body.paymentMethods) {
       for (const pm of body.paymentMethods) {
+        const existingPm = db
+          .select()
+          .from(paymentMethods)
+          .where(eq(paymentMethods.id, pm.id))
+          .get();
+        if (!existingPm) continue;
+        const nextAccountDetails = pm.accountDetails ?? null;
+        const nextAccountType =
+          pm.accountType !== undefined ? pm.accountType : existingPm.accountType;
+        const nextInstructions = pm.instructions ?? null;
+
+        // Task 3.4: Refuse to switch on manual bKash/Nagad until a real number and account type are filled in
+        if (
+          pm.isEnabled &&
+          !isManualPaymentMethodReady({
+            code: existingPm.code,
+            accountDetails: nextAccountDetails,
+            accountType: nextAccountType,
+            instructions: nextInstructions,
+          })
+        ) {
+          throw new OrderError(
+            `Cannot enable ${pm.name} until you enter a valid mobile number (without placeholder text) and choose Payment or Send Money.`,
+            400,
+          );
+        }
+
         db.update(paymentMethods)
           .set({
             name: pm.name.trim(),
             description: pm.description.trim(),
-            instructions: pm.instructions ?? null,
-            accountDetails: pm.accountDetails ?? null,
+            instructions: nextInstructions,
+            accountDetails: nextAccountDetails,
+            accountType: nextAccountType,
             requiresReference: pm.requiresReference,
             isEnabled: pm.isEnabled,
             sandboxMode: pm.sandboxMode,

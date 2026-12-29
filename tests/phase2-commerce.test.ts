@@ -12,6 +12,7 @@ import {
   giftCards,
   notificationLogs,
   orders,
+  paymentMethods,
   productVariants,
   reviews,
   shipments,
@@ -41,6 +42,7 @@ import {
   listAllPublishedCmsPages,
   listPublishedFooterPages,
 } from "@/lib/domain/cms-service";
+import { confirmCodOrder } from "@/lib/domain/cod-service";
 import {
   getDhakaDayKey,
   getDhakaEndOfDayIso,
@@ -141,7 +143,8 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
     expect(o1.order.loyaltyPointsPending).toBe(17);
     expect(getUserLoyaltyBalance(buyer.id).balance).toBe(0);
 
-    // Move through valid steps to delivered + paid -> awards 17 points ONCE
+    // Confirm COD order first (Task 3.7), then move through valid steps to delivered + paid -> awards 17 points ONCE
+    confirmCodOrder({ orderId: o1.order.id, confirmedBy: "staff:owner", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "packing", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
     updateOrderAdmin({
@@ -340,7 +343,8 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
       }),
     ).toThrow(/after your order has been delivered/i);
 
-    // Deliver the order
+    // Confirm and deliver the order
+    confirmCodOrder({ orderId: placed.order.id, confirmedBy: "staff:owner", actor: ownerActor });
     updateOrderAdmin({ orderId: placed.order.id, fulfillmentStatus: "packing", actor: ownerActor });
     updateOrderAdmin({ orderId: placed.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
     updateOrderAdmin({
@@ -426,7 +430,12 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
         customerEmail: "quote@example.com",
         customerPhone: "01755555555",
         shippingZoneId: "zone_outside_dhaka",
-        shippingAddress: defaultAddress("Quote Buyer"),
+        shippingAddress: {
+          ...defaultAddress("Quote Buyer"),
+          division: "Chattogram",
+          district: "Chattogram",
+          area: "Kotwali",
+        },
         paymentMethodCode: "cod",
         expectedTotalMinor: 185000, // Stale total for 1 hoodie instead of 2 (৳3,550)
       });
@@ -544,6 +553,10 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
 
   it("2.7 restores stock and benefits on failed payment webhook AND on 30-minute expired unpaid online order", () => {
     const db = getDb();
+    db.update(paymentMethods)
+      .set({ isEnabled: true, accountDetails: "01700000001", accountType: "payment" })
+      .where(eq(paymentMethods.code, "manual_bkash"))
+      .run();
     const variant = listPublishedProducts()[0].variants[0];
     const startStock = variant.stockQuantity;
 
@@ -601,6 +614,10 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
 
   it("2.8 enforces all four courier safety rules (sandbox preview/prod block, unverified prepaid/cancelled block, single parcel, no fake tracking)", async () => {
     const db = getDb();
+    db.update(paymentMethods)
+      .set({ isEnabled: true, accountDetails: "01700000001", accountType: "payment" })
+      .where(eq(paymentMethods.code, "manual_bkash"))
+      .run();
     const owner = authenticateUser("owner@drip4.test", "OwnerPhase2Pass!2026");
     const ownerActor = { id: owner.id, email: owner.email, role: owner.role };
     const variant = listPublishedProducts()[0].variants[0];
@@ -646,6 +663,7 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
       shippingAddress: defaultAddress("COD Buyer"),
       paymentMethodCode: "cod",
     });
+    confirmCodOrder({ orderId: codOrder.order.id, confirmedBy: "staff:owner", actor: ownerActor });
     const sbx = await dispatchCourierShipment({
       orderId: codOrder.order.id,
       provider: "steadfast",
@@ -699,6 +717,11 @@ describe("Phase 2 — Money, stock, order rules & commerce integrity", () => {
   });
 
   it("2.9 normalizes bKash TrxID and blocks duplicate reuse (including lowercase/spaces)", () => {
+    const db = getDb();
+    db.update(paymentMethods)
+      .set({ isEnabled: true, accountDetails: "01700000001", accountType: "payment" })
+      .where(eq(paymentMethods.code, "manual_bkash"))
+      .run();
     const variant = listPublishedProducts()[0].variants[0];
     const first = placeOrder({
       items: [{ variantId: variant.id, quantity: 1 }],

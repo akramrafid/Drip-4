@@ -18,6 +18,7 @@ import {
   registerUser,
 } from "@/lib/domain/auth";
 import { listPublishedProducts } from "@/lib/domain/catalog-service";
+import { confirmCodOrder } from "@/lib/domain/cod-service";
 import {
   createCmsPage,
   getPublishedCmsPageBySlug,
@@ -232,8 +233,9 @@ describe("Phase 2 (P1) Business Operations", () => {
       userId: buyer.id,
     });
 
-    // Deliver Order 1 before customer requests a return (Task 2.4 requires delivery first)
+    // Confirm & deliver Order 1 before customer requests a return (Task 2.4 & 3.7)
     const ownerActor = { id: owner.id, email: owner.email, role: owner.role };
+    confirmCodOrder({ orderId: o1.order.id, confirmedBy: "staff:owner", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "packing", actor: ownerActor });
     updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
     updateOrderAdmin({

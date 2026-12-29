@@ -20,6 +20,7 @@ export const ALLOWED_STORE_SETTING_KEYS = [
   "unpaid_order_expiry_minutes",
   "cod_confirmation_mode",
   "cod_confirmation_min_minor",
+  "cod_max_open_orders",
   "cod_outside_dhaka_advance_minor",
   "social_facebook",
   "social_instagram",

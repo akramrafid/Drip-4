@@ -1,0 +1,154 @@
+[
+  {
+    "id": "dhaka_thana_0",
+    "name": "Palton",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1000"
+  },
+  {
+    "id": "dhaka_thana_1",
+    "name": "Sutrapur",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1100"
+  },
+  {
+    "id": "dhaka_thana_2",
+    "name": "New market",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1205"
+  },
+  {
+    "id": "dhaka_thana_3",
+    "name": "Dhaka Cantt.",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1206"
+  },
+  {
+    "id": "dhaka_thana_4",
+    "name": "Mohammadpur",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1207"
+  },
+  {
+    "id": "dhaka_thana_5",
+    "name": "Tejgaon Industrial Area",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1208"
+  },
+  {
+    "id": "dhaka_thana_6",
+    "name": "Dhanmondi",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1209"
+  },
+  {
+    "id": "dhaka_thana_7",
+    "name": "Lalbag",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1211"
+  },
+  {
+    "id": "dhaka_thana_8",
+    "name": "Gulshan",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1212"
+  },
+  {
+    "id": "dhaka_thana_9",
+    "name": "Sabujbag",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1214"
+  },
+  {
+    "id": "dhaka_thana_10",
+    "name": "Tejgaon",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1215"
+  },
+  {
+    "id": "dhaka_thana_11",
+    "name": "Mirpur",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1216"
+  },
+  {
+    "id": "dhaka_thana_12",
+    "name": "Ramna",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1217"
+  },
+  {
+    "id": "dhaka_thana_13",
+    "name": "Khilgaon",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1219"
+  },
+  {
+    "id": "dhaka_thana_14",
+    "name": "Motijheel",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1222"
+  },
+  {
+    "id": "dhaka_thana_15",
+    "name": "Khilkhet",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1229"
+  },
+  {
+    "id": "dhaka_thana_16",
+    "name": "Uttara",
+    "cityCorporation": "Dhaka North City Corporation",
+    "cityCorporationBn": "ঢাকা উত্তর সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1230"
+  },
+  {
+    "id": "dhaka_thana_17",
+    "name": "Jatrabari",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1232"
+  },
+  {
+    "id": "dhaka_thana_18",
+    "name": "Demra",
+    "cityCorporation": "Dhaka South City Corporation",
+    "cityCorporationBn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+    "districtId": "47",
+    "postcode": "1360"
+  }
+]

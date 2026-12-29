@@ -68,6 +68,22 @@ export function validateOrderTransition(params: {
     return { ok: true, fromStep, toStep, isReopen: false };
   }
 
+  // Waiting orders (on_hold / pending_payment) CANNOT be packed, shipped, or delivered while still waiting
+  if (
+    toStep === "waiting" &&
+    (params.next.fulfillmentStatus === "packing" ||
+      params.next.fulfillmentStatus === "shipped" ||
+      params.next.fulfillmentStatus === "delivered")
+  ) {
+    return {
+      ok: false,
+      reason: "Order must be confirmed before packing, shipping, or delivering (not allowed while waiting).",
+      fromStep,
+      toStep,
+      isReopen: false,
+    };
+  }
+
   // Same logical step (e.g., adding notes, verifying payment while staying in step)
   if (fromStep === toStep) {
     // Disallow changing between cancelled <-> failed directly

@@ -10,13 +10,13 @@ import {
   returnRequests,
   type ReturnStatus,
 } from "@/db/schema";
-import { sendNotificationEvent } from "@/lib/adapters/notifications";
+import { sendOrderLifecycleNotification } from "@/lib/adapters/notifications";
 import { recordAuditLog } from "./audit";
 import { getStoreSettingsMap } from "./catalog-service";
 import { isFeatureEnabled } from "./feature-flags";
 import { dispatchOutboundWebhook } from "./integrations-service";
 import { deductVariantStockWithinTx, restoreVariantStockWithinTx } from "./inventory";
-import { formatMoneyMinor } from "./money";
+import { formatMoneyMinor, formatTkMinor } from "./money";
 import { reverseOrderBenefitsWithinTx } from "./order-benefits";
 import { generateOrderNumber, OrderError } from "./orders-service";
 import { creditGiftCardWithinTx } from "./promotions-service";
@@ -252,17 +252,17 @@ export function recordOrderRefund(params: {
     return { refund: refundRow, order: updatedOrder, totalRefundMinor };
   }).immediate();
 
-  void sendNotificationEvent({
+  void sendOrderLifecycleNotification({
     eventKey: "order_refunded",
-    recipient: result.order.customerEmail,
+    customerPhone: result.order.customerPhone,
+    customerEmail: result.order.customerEmail,
+    orderId: result.order.id,
     variables: {
       customerName: result.order.customerName,
       orderNumber: result.order.orderNumber,
-      refundAmountFormatted: formatMoneyMinor(result.totalRefundMinor),
+      refundAmountFormatted: formatTkMinor(result.totalRefundMinor),
       reason: params.reason.trim(),
     },
-    referenceType: "order",
-    referenceId: result.order.id,
   });
 
   void dispatchOutboundWebhook("order.refunded", {
@@ -801,9 +801,11 @@ export function updateReturnRequestAdmin(params: {
     summary: `Updated return for ${order.orderNumber} to ${params.status}${exchangeOrderNumber ? ` (exchange ${exchangeOrderNumber})` : ""}`,
   });
 
-  void sendNotificationEvent({
+  void sendOrderLifecycleNotification({
     eventKey: "return_updated",
-    recipient: order.customerEmail,
+    customerPhone: order.customerPhone,
+    customerEmail: order.customerEmail,
+    orderId: order.id,
     variables: {
       customerName: order.customerName,
       orderNumber: order.orderNumber,
@@ -811,8 +813,6 @@ export function updateReturnRequestAdmin(params: {
       returnStatus: params.status,
       resolutionNote: params.resolutionNote?.trim() || "Updated by DRIP 4 support.",
     },
-    referenceType: "return_request",
-    referenceId: existing.id,
   });
 
   return db.select().from(returnRequests).where(eq(returnRequests.id, existing.id)).get()!;

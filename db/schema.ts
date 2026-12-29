@@ -322,6 +322,7 @@ export const paymentMethods = sqliteTable(
     description: text("description").notNull(),
     instructions: text("instructions"),
     accountDetails: text("account_details"),
+    accountType: text("account_type"),
     requiresReference: integer("requires_reference", { mode: "boolean" })
       .notNull()
       .default(false),
@@ -377,6 +378,15 @@ export const orders = sqliteTable(
     paymentMethodCode: text("payment_method_code").notNull(),
     paymentMethodName: text("payment_method_name").notNull(),
     paymentReference: text("payment_reference"),
+    paymentSenderLast4: text("payment_sender_last4"),
+    accessKeyHash: text("access_key_hash"),
+    codConfirmedAt: text("cod_confirmed_at"),
+    codConfirmedBy: text("cod_confirmed_by"),
+    codOtpHash: text("cod_otp_hash"),
+    codOtpExpiresAt: text("cod_otp_expires_at"),
+    needsRefundReview: integer("needs_refund_review", { mode: "boolean" })
+      .notNull()
+      .default(false),
     shippingZoneId: text("shipping_zone_id"),
     shippingMethodName: text("shipping_method_name").notNull(),
     shippingAddressJson: text("shipping_address_json").notNull(),
@@ -707,6 +717,7 @@ export const notificationLogs = sqliteTable(
       .default("queued"),
     errorMessage: text("error_message"),
     attempts: integer("attempts").notNull().default(1),
+    nextRetryAt: text("next_retry_at"),
     referenceType: text("reference_type"),
     referenceId: text("reference_id"),
     createdAt: text("created_at").notNull(),
@@ -847,4 +858,36 @@ export const rateLimits = sqliteTable(
     resetAt: integer("reset_at").notNull(),
   },
   (table) => [index("rate_limits_reset_at_idx").on(table.resetAt)],
+);
+
+export const blockedPhones = sqliteTable("blocked_phones", {
+  phone: text("phone").primaryKey(),
+  reason: text("reason").notNull(),
+  blockedByUserId: text("blocked_by_user_id"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const paymentSessions = sqliteTable(
+  "payment_sessions",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    tranId: text("tran_id").notNull(),
+    sessionKey: text("session_key"),
+    gatewayUrl: text("gateway_url"),
+    amountMinor: integer("amount_minor").notNull(),
+    status: text("status").notNull().default("initiated"),
+    valId: text("val_id"),
+    riskLevel: integer("risk_level"),
+    rawSummaryJson: text("raw_summary_json"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("payment_sessions_tran_id_unique").on(table.tranId),
+    index("payment_sessions_order_id_idx").on(table.orderId),
+  ],
 );

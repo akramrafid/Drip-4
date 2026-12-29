@@ -54,6 +54,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      { source: "/orders/:orderNumber", headers: [
+        ...noStoreHeaders,
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ] },
       { source: "/admin", headers: noStoreHeaders },
       { source: "/admin/:path*", headers: noStoreHeaders },
       { source: "/account", headers: noStoreHeaders },

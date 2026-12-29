@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-2-commerce-integrity` (branched from `phase-1-security`)
+Branch: `phase-3-bangladesh-checkout` (branched from `phase-2-commerce-integrity`)
 Last updated: 2026-12-29
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -67,9 +67,23 @@ Last updated: 2026-12-29
 - **2.16** Fixed first-order coupon check to ignore cancelled/failed orders, switched `GET /api/cart` to lazy reads + `cleanupStaleGuestCarts()`, replaced `statusToneFor()` with an exact-match map, and split `listPublishedFooterPages()` from `listAllPublishedCmsPages()` (used by `app/sitemap.ts`).
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `47/47` Vitest tests across `6` files, production build green); `npm run test:e2e` passed (`8/8` mobile + desktop flows including Task 2.5 live quote update from ৳1,850 to ৳3,550, strict 4-step order transitions, and Task 2.14 settings preservation).
 
+### Phase 3 — Checkout, Payment and Delivery for Bangladesh (`phase-3-bangladesh-checkout`)
+- **Pre-migration DB backup:** `backups/drip4-2026-12-29T10-04-45-888Z.db`; additive migration `db/migrations/0004_eager_sauron.sql` (`blocked_phones`, `payment_sessions`, `orders.payment_sender_last4/access_key_hash/cod_confirmed_at/cod_confirmed_by/cod_otp_hash/cod_otp_expires_at/needs_refund_review`, `payment_methods.account_type`, `notification_logs.next_retry_at`, plus idempotent cleanup disabling any manual MFS row with placeholder setup text).
+- **3.1** Enforced canonical Bangladesh mobile validation (`^01[3-9]\d{8}$`, Bangla digits, `+880`/`880`, spaces/dashes) in `lib/domain/phone.ts`, checkout, registration, saved addresses, SMS, and courier adapters.
+- **3.2** Bundled `nuhil/bangladesh-geocode` locally in `lib/data/bangladesh-geocode/` (8 divisions, 64 districts, 497 upazilas, 19 Dhaka North & South City thanas + `ATTRIBUTION.md`) with 50+ common Dhaka neighborhood aliases (`lib/domain/bangladesh-locations.ts`); built searchable English/Bangla District & Area pickers + separate Home delivery vs Studio pickup choice in `components/checkout-client.tsx`; enforced server-authoritative zone pricing in `quoteCheckout()` and `placeOrder()`.
+- **3.3** Made `customerEmail` optional across checkout, quotes, manual orders, and lifecycle notifications; required email only for SSLCommerz.
+- **3.4** Prevented unconfigured manual bKash/Nagad/Bank methods from appearing or being enabled without a real number and `accountType` (`payment` / `send_money`); added Copy button, Payment/Send Money label, exact amount, reference, 4 numbered steps, TrxID + sending last-4 inputs on checkout; added `"Payments to check"` queue filter and Approve/Reject actions (`POST /api/admin/orders/[id]/verify-payment`) messaging buyers in both cases.
+- **3.5** Implemented official SSLCommerz v4 hosted session initiation (`lib/adapters/payments/sslcommerz.ts`), form-POST IPN validation against SSLCommerz Order Validation API (`/api/payments/sslcommerz/ipn`), cross-site POST 303 redirect callback (`/api/payments/sslcommerz/callback`), `risk_level=1` manual review hold, duplicate IPN idempotency, late payment on cancelled orders flagged `"Refund needed"` without reopening, and removed obsolete custom `/api/webhooks/payments/[provider]` route.
+- **3.6** Implemented official bKash Tokenized Checkout adapter (`lib/adapters/payments/bkash.ts`) with grant/create/execute and automatic status query on execute timeout; removed misleading ready badges for unconfigured bKash/Nagad APIs in `components/admin/integrations-panel.tsx`.
+- **3.7** Added COD risk & confirmation service (`lib/domain/cod-service.ts`): new COD orders start in `on_hold` (`Waiting`) and cannot be packed or shipped until confirmed via 1-tap staff button (`POST /api/admin/orders/[id]/confirm-cod`) or shopper 6-digit SMS OTP (`POST /api/orders/[orderNumber]/confirm-cod`); added phone delivery history (`delivered/cancelled/refused/openCod`), blocked phones CRUD (`/api/admin/blocked-phones`) with polite support-phone rejection message, and open COD limit enforcement.
+- **3.8** Added Steadfast status polling (`/status_by_invoice/{invoice}` via `checkSteadfastStatus` & `/api/admin/orders/[id]/courier/status`) and Bearer-verified Steadfast webhook (`/api/webhooks/steadfast`), syncing `deliveredAt` and `fulfillmentStatus = "delivered"` without falsely marking COD orders paid.
+- **3.9** Added real private confirmation page (`/orders/[orderNumber]?key=...`) backed by constant-time SHA-256 `accessKeyHash`, true HTTP 404 via `proxy.ts` for missing/wrong keys, `noindex/nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, COD SMS OTP self-confirmation, and guest return/exchange requests (`POST /api/orders/[orderNumber]/return`).
+- **3.10** Added GSM-7 (`Tk`) SMS templates and matching emails across all 8 order lifecycle steps, automatic 3-attempt retry scheduling (`retryFailedNotifications`), and live GSM-7 (160) vs Unicode/Bangla (70) length warnings in `components/admin/notifications-panel.tsx`.
+- **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `57/57` Vitest tests across `7` files, `60/60` built routes); `npm run test:e2e` passed (`10/10` mobile + desktop flows including no-email COD checkout -> private order confirmation reload & wrong-key 404, 1-tap COD confirm, guest exchange from private link, Chattogram/Dhaka auto-pricing + bag quote live update, and manual bKash Approve & Reject).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 3 — Checkout, Payment and Delivery for Bangladesh** (tasks 3.1–3.10).
+- **Phase 4 — The Pages Shoppers See** (Layouts 1–9, parts 4A–4E).

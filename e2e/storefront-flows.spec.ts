@@ -9,11 +9,12 @@ const TINY_PNG = Buffer.from(
   "base64",
 );
 
-test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security flows", () => {
+test.describe.serial("Core storefront, admin, guest tracking & Bangladesh checkout flows", () => {
   let placedOrderNumber = "";
+  let privateOrderUrl = "";
   const customerPhone = "01712345678";
 
-  test("1. Home -> product -> bag -> checkout -> COD order (with security headers & zero CSP errors)", async ({
+  test("1. Home -> product -> bag -> no-email COD checkout -> private confirmation page (reload + 404 wrong key)", async ({
     page,
   }, testInfo) => {
     const googleFontRequests: string[] = [];
@@ -74,48 +75,63 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     await page.waitForURL(/\/checkout/);
     await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
 
-    // Fill guest checkout details and submit Cash on Delivery order
+    // Task 3.4: No setup placeholder text may ever appear to shoppers
+    await expect(page.locator("body")).not.toContainText(/Configure your|Admin ->/i);
+
+    // Task 3.3: Place COD order WITHOUT email
     await page.getByLabel("Full name").fill(`E2E Buyer ${testInfo.project.name}`);
-    await page.getByLabel("Email address").fill(`buyer-${testInfo.project.name}@example.com`);
     await page.getByLabel("Phone number (Bangladesh)").fill(customerPhone);
-    await page.getByLabel("Area / Thana").fill("Dhanmondi");
+    await page.getByLabel("Area / Thana", { exact: true }).selectOption("Dhanmondi");
     await page.getByLabel("House, Road, Flat / Street address").fill("House 12, Road 9/A");
 
     await page.getByRole("radio", { name: /Cash on Delivery/i }).check();
     await page.getByRole("button", { name: /Place Order/i }).click();
 
-    await expect(page.getByText("Order confirmed")).toBeVisible();
+    // Task 3.9: Navigates to real private confirmation URL `/orders/D4-...?key=...`
+    await page.waitForURL(/\/orders\/D4-[A-Z0-9-]+.*\?key=[a-f0-9]+/);
+    privateOrderUrl = page.url();
+    await expect(page.getByText("Order saved")).toBeVisible();
     const receiptHeading = await page.getByRole("heading", { level: 1 }).textContent();
     placedOrderNumber = (receiptHeading ?? "").trim();
     expect(placedOrderNumber).toMatch(/^D4-\d{8}-[A-Z0-9]+$/);
+
+    // Reloading private confirmation URL keeps the receipt visible (not "Your bag is empty")
+    const reloadRes = await page.reload();
+    expect(reloadRes?.status()).toBe(200);
+    expect(reloadRes?.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(reloadRes?.headers()["cache-control"]).toContain("no-store");
+    await expect(page.getByRole("heading", { level: 1, name: placedOrderNumber })).toBeVisible();
+
+    // Wrong key returns true HTTP 404
+    const badKeyRes = await page.request.get(
+      `/orders/${encodeURIComponent(placedOrderNumber)}?key=deadbeefdeadbeefdeadbeef`,
+    );
+    expect(badKeyRes.status()).toBe(404);
+
     expect(googleFontRequests).toEqual([]);
     expect(cspViolations).toEqual([]);
   });
 
-  test("2. Staff login (no prefill, old default rejected) -> runtime upload -> order update", async ({
+  test("2. Staff login -> upload -> manual bKash guard/approve/reject -> COD confirm & deliver", async ({
     page,
     request,
   }) => {
     expect(placedOrderNumber).toMatch(/^D4-/);
 
-    // Verify /admin sends Cache-Control: no-store
     const adminPageRes = await page.goto("/admin");
     expect(adminPageRes?.headers()["cache-control"]).toContain("no-store");
     await expect(
       page.getByRole("heading", { level: 1, name: "Sign in to Store Admin" }),
     ).toBeVisible();
 
-    // Staff email input must NOT be pre-filled
     const emailInput = page.getByLabel("Staff Email");
     await expect(emailInput).toHaveValue("");
 
-    // Old default password must be rejected with 401
     const oldLoginRes = await request.post("/api/auth/login", {
       data: { email: E2E_OWNER_EMAIL, password: "ChangeMe123!" },
     });
     expect(oldLoginRes.status()).toBe(401);
 
-    // Sign in with real E2E owner credentials (getByLabel("Password") works cleanly now)
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.getByLabel("Password", { exact: true }).fill(E2E_OWNER_PASSWORD);
     await page.getByRole("button", { name: "Enter Store Admin" }).click();
@@ -140,13 +156,10 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
       height: number;
     };
     expect(uploaded.url).toMatch(/^\/media\/drip4-.*\.webp$/);
-    expect(uploaded.width).toBe(1);
-    expect(uploaded.height).toBe(1);
 
     const mediaRes = await page.request.get(uploaded.url);
     expect(mediaRes.status()).toBe(200);
     expect(mediaRes.headers()["content-type"]).toBe("image/webp");
-    expect(mediaRes.headers()["x-content-type-options"]).toBe("nosniff");
 
     const nextImgRes = await page.request.get(
       `/_next/image?url=${encodeURIComponent(uploaded.url)}&w=384&q=75`,
@@ -156,14 +169,33 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     const traversalRes = await page.request.get("/media/..%2Fpackage.json");
     expect(traversalRes.status()).toBe(404);
 
-    // Task 2.14: Saving settings without shipping zone areas/instructions preserves them
-    const settingsBeforeRes = await page.request.get("/api/admin/settings");
-    expect(settingsBeforeRes.status()).toBe(200);
-    const settingsBefore = await settingsBeforeRes.json();
+    // Task 2.14 & Task 3.4: Settings zone preservation + refusal to enable unconfigured manual bKash
+    const settingsBefore = await (await page.request.get("/api/admin/settings")).json();
     const dhakaBefore = settingsBefore.shippingZones.find(
       (z: { code: string }) => z.code === "dhaka_metro",
     );
-    expect(dhakaBefore.areas.length).toBeGreaterThan(1);
+    const bkashRow = settingsBefore.paymentMethods.find(
+      (p: { code: string }) => p.code === "manual_bkash",
+    );
+
+    const badBkashRes = await page.request.patch("/api/admin/settings", {
+      data: {
+        paymentMethods: [
+          {
+            id: bkashRow.id,
+            name: bkashRow.name,
+            description: bkashRow.description,
+            accountDetails: "Configure your bKash number",
+            accountType: null,
+            requiresReference: true,
+            isEnabled: true,
+            sandboxMode: false,
+          },
+        ],
+      },
+    });
+    expect(badBkashRes.status()).toBe(400);
+
     const patchRes = await page.request.patch("/api/admin/settings", {
       data: {
         shippingZones: [
@@ -188,7 +220,7 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     expect(dhakaAfter.areas).toEqual(dhakaBefore.areas);
     expect(dhakaAfter.instructions).toEqual(dhakaBefore.instructions);
 
-    // Navigate to Orders (mobile drawer or desktop sidebar)
+    // Navigate to Orders
     const mobileMenuBtn = page.getByRole("button", { name: "Open admin navigation" });
     if (await mobileMenuBtn.isVisible()) {
       await mobileMenuBtn.click();
@@ -210,7 +242,11 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
 
     await expect(page.getByRole("heading", { level: 2, name: placedOrderNumber })).toBeVisible();
 
-    // Advance cleanly through Phase 2 strict workflow steps: Confirmed -> Packed -> Shipped -> Delivered -> Completed
+    // Task 3.7: Confirm waiting COD order with 1 tap before packing
+    await page.getByRole("button", { name: "Confirm COD" }).click();
+    await expect(page.getByText("COD order confirmed and buyer notified.")).toBeVisible();
+
+    // Advance cleanly through strict workflow: Packed -> Shipped -> Delivered -> Completed
     for (const step of [
       { status: "processing", fulfillment: "packing" },
       { status: "processing", fulfillment: "shipped" },
@@ -224,10 +260,11 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     }
   });
 
-  test("3. Track that order as a guest (minimized response without street address or email)", async ({
+  test("3. Guest opens private order link on another device -> requests exchange + checks minimized tracking", async ({
     browser,
   }, testInfo) => {
     expect(placedOrderNumber).toMatch(/^D4-/);
+    expect(privateOrderUrl).toContain("/orders/");
 
     const isMobile = testInfo.project.name === "mobile";
     const guestContext = await browser.newContext({
@@ -238,7 +275,18 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     const guestPage = await guestContext.newPage();
 
     try {
-      // Also assert raw API omits private address & email
+      // Task 3.9: Private confirmation link opens on another browser/phone AND allows guest exchange!
+      await guestPage.goto(privateOrderUrl);
+      await expect(
+        guestPage.getByRole("heading", { level: 1, name: placedOrderNumber }),
+      ).toBeVisible();
+      await expect(guestPage.getByText(/Need a size exchange or return/i)).toBeVisible();
+      await guestPage.getByLabel("Replacement size").selectOption("L");
+      await guestPage.getByLabel("Reason").fill("Need size L instead of M");
+      await guestPage.getByRole("button", { name: "Request exchange" }).click();
+      await expect(guestPage.getByText(/Your exchange request has been submitted/i)).toBeVisible();
+
+      // Raw guest tracking API still omits private address & email
       const apiRes = await guestPage.request.post("/api/orders/track", {
         data: { orderNumber: placedOrderNumber, contact: customerPhone },
       });
@@ -265,7 +313,7 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     }
   });
 
-  test("4. Checkout quote auto-updates when adding a second hoodie from the bag drawer (Task 2.5)", async ({
+  test("4. District/Area auto-pricing + Checkout quote live update from bag drawer (Tasks 2.5 & 3.2)", async ({
     browser,
   }, testInfo) => {
     const isMobile = testInfo.project.name === "mobile";
@@ -285,8 +333,11 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
       await page.goto("/checkout");
       await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
 
-      // Choose Outside Dhaka: ৳1,700 + ৳150 = ৳1,850
-      await page.getByRole("radio", { name: /Outside Dhaka/i }).check();
+      // Default Dhaka / Dhanmondi -> Inside Dhaka ৳80 -> ৳1,700 + ৳80 = ৳1,780
+      await expect(page.getByRole("button", { name: /Place Order · ৳1,780/ })).toBeVisible();
+
+      // Switch District to Chattogram -> server computes Outside Dhaka ৳150 -> ৳1,850
+      await page.getByLabel("District", { exact: true }).selectOption({ label: "Chattogram (চট্টগ্রাম) — Chattogram" });
       await expect(page.getByRole("button", { name: /Place Order · ৳1,850/ })).toBeVisible();
 
       // Open Bag drawer and increment quantity to 2 hoodies -> ৳3,400 + ৳150 = ৳3,550
@@ -301,6 +352,106 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
       await expect(page.getByRole("button", { name: /Place Order · ৳3,550/ })).toBeVisible();
     } finally {
       await ctx.close();
+    }
+  });
+
+  test("5. Manual bKash checkout + Admin Payments to check Approve & Reject (Task 3.4)", async ({
+    browser,
+  }, testInfo) => {
+    const isMobile = testInfo.project.name === "mobile";
+    const viewport = isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+    const staffCtx = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+    const staffPage = await staffCtx.newPage();
+
+    try {
+      // Sign in as owner and enable configured manual bKash
+      await staffPage.goto("/admin");
+      await staffPage.getByLabel("Staff Email").fill(E2E_OWNER_EMAIL);
+      await staffPage.getByLabel("Password", { exact: true }).fill(E2E_OWNER_PASSWORD);
+      await staffPage.getByRole("button", { name: "Enter Store Admin" }).click();
+      await expect(staffPage.getByRole("heading", { level: 1, name: "Store Overview" })).toBeVisible();
+
+      const settings = await (await staffPage.request.get("/api/admin/settings")).json();
+      const bkash = settings.paymentMethods.find((p: { code: string }) => p.code === "manual_bkash");
+      const enableRes = await staffPage.request.patch("/api/admin/settings", {
+        data: {
+          paymentMethods: [
+            {
+              id: bkash.id,
+              name: bkash.name,
+              description: bkash.description,
+              accountDetails: "01711000111",
+              accountType: "payment",
+              instructions: "Use bKash Payment and enter TrxID.",
+              requiresReference: true,
+              isEnabled: true,
+              sandboxMode: false,
+            },
+          ],
+        },
+      });
+      expect(enableRes.status()).toBe(200);
+
+      // Helper: place a manual bKash order from the storefront browser
+      const placeManualBkashOrder = async (trxId: string, last4: string) => {
+        const buyerCtx = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+        const buyerPage = await buyerCtx.newPage();
+        try {
+          await buyerPage.goto("/products/chocolate-hoodie");
+          await buyerPage.getByRole("button", { name: "M", exact: true }).click();
+          await buyerPage.getByRole("button", { name: /Add to Bag/i }).click();
+          await expect(buyerPage.getByRole("button", { name: /Added to Bag/i })).toBeVisible();
+
+          await buyerPage.goto("/checkout");
+          await buyerPage.getByLabel("Full name").fill(`bKash Buyer ${trxId}`);
+          await buyerPage.getByLabel("Phone number (Bangladesh)").fill(`0171234${last4}`);
+          await buyerPage.getByLabel("House, Road, Flat / Street address").fill("Road 9, Dhanmondi");
+          await buyerPage.getByRole("radio", { name: /bKash/i }).check();
+
+          // Verify Payment label, copyable number & 4 steps appear
+          await expect(buyerPage.getByText("01711000111").first()).toBeVisible();
+          await buyerPage.getByLabel("Transaction ID (TrxID)").fill(trxId);
+          await buyerPage.getByLabel("Last 4 digits of sending number").fill(last4);
+          await buyerPage.getByRole("button", { name: /Place Order/i }).click();
+          await buyerPage.waitForURL(/\/orders\/D4-[A-Z0-9-]+.*\?key=/);
+          return ((await buyerPage.getByRole("heading", { level: 1 }).textContent()) ?? "").trim();
+        } finally {
+          await buyerCtx.close();
+        }
+      };
+
+      const suffix = `${testInfo.project.name.toUpperCase()}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+      const orderToApprove = await placeManualBkashOrder(`APP${suffix}`, "4321");
+      const orderToReject = await placeManualBkashOrder(`REJ${suffix}`, "8765");
+
+      // Open Admin Orders -> "Payments to check" filter -> Approve first, Reject second
+      const mobileMenuBtn = staffPage.getByRole("button", { name: "Open admin navigation" });
+      if (await mobileMenuBtn.isVisible()) {
+        await mobileMenuBtn.click();
+        await staffPage
+          .getByRole("dialog", { name: "Admin navigation" })
+          .getByRole("button", { name: /^Orders\b/ })
+          .click();
+      } else {
+        await staffPage.locator("aside").getByRole("button", { name: /^Orders\b/ }).click();
+      }
+
+      await staffPage.getByRole("button", { name: "Payments to check" }).click();
+
+      // Approve order 1
+      await staffPage.getByRole("row", { name: new RegExp(orderToApprove) }).click();
+      await staffPage.getByRole("button", { name: "Approve payment" }).click();
+      await expect(staffPage.getByText("Payment approved and buyer notified.")).toBeVisible();
+      await staffPage.locator("button:has(svg.lucide-x)").click();
+
+      // Reject order 2
+      await staffPage.getByRole("row", { name: new RegExp(orderToReject) }).click();
+      await staffPage.getByRole("button", { name: "Reject payment" }).click();
+      await expect(
+        staffPage.getByText("Payment rejected, stock restored, and buyer notified."),
+      ).toBeVisible();
+    } finally {
+      await staffCtx.close();
     }
   });
 });

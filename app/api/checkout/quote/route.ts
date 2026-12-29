@@ -12,11 +12,24 @@ import {
 } from "@/lib/http/request";
 
 const quoteSchema = z.object({
-  shippingZoneId: z.string().min(1),
+  shippingZoneId: z.string().optional().nullable(),
+  deliveryMode: z.enum(["delivery", "pickup"]).optional(),
+  shippingAddress: z
+    .object({
+      district: z.string().max(60).optional().nullable(),
+      area: z.string().max(80).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
   couponCode: z.string().max(40).optional().nullable(),
   giftCardCode: z.string().max(40).optional().nullable(),
   loyaltyPointsToRedeem: z.number().int().min(0).max(1_000_000).optional().nullable(),
-  customerEmail: z.string().email().optional().nullable(),
+  customerEmail: z
+    .string()
+    .trim()
+    .max(180)
+    .optional()
+    .nullable(),
 });
 
 export async function POST(request: Request) {
@@ -43,10 +56,12 @@ export async function POST(request: Request) {
     const quote = quoteCheckout({
       items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       shippingZoneId: body.shippingZoneId,
+      deliveryMode: body.deliveryMode,
+      shippingAddress: body.shippingAddress,
       couponCode: body.couponCode,
       giftCardCode: body.giftCardCode,
       loyaltyPointsToRedeem: body.loyaltyPointsToRedeem,
-      customerEmail: body.customerEmail ?? user?.email ?? null,
+      customerEmail: body.customerEmail || user?.email || null,
       userId: user?.id ?? null,
     });
 

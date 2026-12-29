@@ -15,6 +15,18 @@ import {
   adminTheadClass,
 } from "@/components/admin/admin-ui";
 
+const GSM7_RE =
+  /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[~\]|€]*$/;
+
+function getSmsMetrics(text: string) {
+  const isGsm = GSM7_RE.test(text);
+  const single = isGsm ? 160 : 70;
+  const multi = isGsm ? 153 : 67;
+  const len = text.length;
+  const segments = len === 0 ? 0 : len <= single ? 1 : Math.ceil(len / multi);
+  return { isGsm, single, len, segments };
+}
+
 interface TemplateRow {
   id: string;
   eventKey: string;
@@ -152,7 +164,9 @@ export function AdminNotificationsPanel({ canWrite }: { canWrite: boolean }) {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-foreground">{tpl.name}</p>
-                <p className="font-mono text-[11px] text-muted-foreground">{tpl.eventKey}</p>
+                <p className="font-mono text-[11px] text-muted-foreground">
+                  {tpl.channel.toUpperCase()} · {tpl.eventKey}
+                </p>
               </div>
               <AdminStatusPill
                 label={tpl.isEnabled ? "Enabled" : "Muted"}
@@ -208,6 +222,29 @@ export function AdminNotificationsPanel({ canWrite }: { canWrite: boolean }) {
             onChange={(e) => setBodyTemplate(e.target.value)}
             className={`${adminTextareaClass} font-mono`}
           />
+          {selected.channel === "sms" && (() => {
+            const m = getSmsMetrics(bodyTemplate);
+            return (
+              <div
+                className={`rounded-lg border px-3 py-2 text-[11px] ${
+                  m.segments > 1
+                    ? "border-[var(--admin-warning)] bg-muted/50 text-foreground"
+                    : "border-border bg-muted/20 text-muted-foreground"
+                }`}
+              >
+                <span className="font-medium text-foreground">
+                  {m.len} / {m.single} chars ({m.segments || 1} SMS{" "}
+                  {m.isGsm ? "GSM-7 English" : "Unicode/Bangla"})
+                </span>
+                {m.segments > 1 && (
+                  <p className="mt-0.5 text-muted-foreground">
+                    Longer than 1 SMS ({m.single} char limit). Shorten text or use &quot;Tk&quot;
+                    instead of &quot;৳&quot; to avoid multi-SMS billing.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex items-center justify-between">
             <label className="inline-flex items-center gap-2">
               <input

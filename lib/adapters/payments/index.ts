@@ -8,6 +8,7 @@ import {
   restoreOrderStockWithinTx,
   reverseOrderBenefitsWithinTx,
 } from "@/lib/domain/order-benefits";
+import { isManualPaymentMethodReady } from "@/lib/domain/payments-config";
 
 export interface PaymentInitiationResult {
   initialOrderStatus: "pending_payment" | "processing" | "on_hold";
@@ -36,11 +37,14 @@ export function getPaymentGatewayReadiness() {
     },
     bkashTokenized: {
       configured: Boolean(
-        process.env.BKASH_APP_KEY?.trim() && process.env.BKASH_APP_SECRET?.trim(),
+        process.env.BKASH_APP_KEY?.trim() &&
+          process.env.BKASH_APP_SECRET?.trim() &&
+          process.env.BKASH_USERNAME?.trim() &&
+          process.env.BKASH_PASSWORD?.trim(),
       ),
     },
     nagadCheckout: {
-      configured: Boolean(process.env.NAGAD_MERCHANT_ID?.trim()),
+      configured: false, // Automatic Nagad API is not built yet; use Manual Nagad after setting account details.
     },
   };
 }
@@ -48,6 +52,7 @@ export function getPaymentGatewayReadiness() {
 export function resolvePaymentInitiation(params: {
   methodCode: string;
   paymentReference?: string | null;
+  codRequiresConfirmation?: boolean;
 }): PaymentInitiationResult {
   const db = getDb();
   const method = db
@@ -60,9 +65,17 @@ export function resolvePaymentInitiation(params: {
     throw new PaymentError("Selected payment method is unavailable.", 400);
   }
 
+  if (!isManualPaymentMethodReady(method)) {
+    throw new PaymentError(
+      `${method.name} is not ready for checkout yet. Please choose another payment method.`,
+      400,
+    );
+  }
+
   if (method.code === "cod") {
     return {
-      initialOrderStatus: "processing",
+      // Task 3.7: New COD orders start as Waiting ("on_hold") when confirmation is active
+      initialOrderStatus: params.codRequiresConfirmation === false ? "processing" : "on_hold",
       initialPaymentStatus: "unpaid",
       attemptStatus: "pending",
       instructions: method.instructions,

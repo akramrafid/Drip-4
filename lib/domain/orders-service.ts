@@ -21,21 +21,33 @@ import {
   type OrderStatus,
   type PaymentStatus,
 } from "@/db/schema";
-import { sendNotificationEvent } from "@/lib/adapters/notifications";
+import {
+  sendNotificationEvent,
+  sendOrderLifecycleNotification,
+} from "@/lib/adapters/notifications";
 import { resolvePaymentInitiation } from "@/lib/adapters/payments";
 import { recordAuditLog } from "./audit";
+import { resolveShippingZoneCodeForAddress } from "./bangladesh-locations";
 import { ensureSeededOnce, getStoreSettingsMap } from "./catalog-service";
+import {
+  getCodBlockedMessage,
+  getCodOpenLimitMessage,
+  getPhoneOrderHistory,
+  isPhoneBlocked,
+  shouldRequireCodConfirmation,
+} from "./cod-service";
 import { getDhakaDayCompact } from "./dates";
 import { dispatchOutboundWebhook } from "./integrations-service";
 import { deductVariantStockWithinTx } from "./inventory";
-import { formatMoneyMinor } from "./money";
+import { formatMoneyMinor, formatTkMinor } from "./money";
 import {
   maybeAwardOrderLoyaltyPointsWithinTx,
   restoreOrderStockWithinTx,
   reverseOrderBenefitsWithinTx,
 } from "./order-benefits";
 import { validateOrderTransition } from "./order-state";
-import { maskName, maskPhone, normalizeBangladeshPhone } from "./phone";
+import { isManualPaymentMethodReady } from "./payments-config";
+import { maskName, maskPhone, normalizeBangladeshPhone, toAsciiDigits } from "./phone";
 import { calculateAuthoritativeTotals, getEffectiveVariantPriceMinor } from "./pricing";
 import {
   applyLoyaltyDeltaWithinTx,
@@ -59,12 +71,14 @@ export interface ShippingAddressInput {
 export interface PlaceOrderInput {
   items: { variantId: string; quantity: number }[];
   customerName: string;
-  customerEmail: string;
+  customerEmail?: string | null;
   customerPhone: string;
   shippingAddress: ShippingAddressInput;
-  shippingZoneId: string;
+  shippingZoneId?: string | null;
+  deliveryMode?: "delivery" | "pickup";
   paymentMethodCode: string;
   paymentReference?: string | null;
+  paymentSenderLast4?: string | null;
   couponCode?: string | null;
   giftCardCode?: string | null;
   loyaltyPointsToRedeem?: number | null;
@@ -80,12 +94,61 @@ export interface PlaceOrderInput {
 
 export interface QuoteCheckoutInput {
   items: { variantId: string; quantity: number }[];
-  shippingZoneId: string;
+  shippingZoneId?: string | null;
+  deliveryMode?: "delivery" | "pickup";
+  shippingAddress?: {
+    district?: string | null;
+    area?: string | null;
+  } | null;
   couponCode?: string | null;
   giftCardCode?: string | null;
   loyaltyPointsToRedeem?: number | null;
   customerEmail?: string | null;
   userId?: string | null;
+}
+
+/**
+ * Task 3.2: Server-authoritative shipping zone resolution.
+ * Whenever a delivery address (district/area) or deliveryMode is supplied,
+ * the server derives the zone strictly from Bangladesh location rules and ignores
+ * any client-spoofed shippingZoneId.
+ */
+export function resolveAuthoritativeShippingZone(params: {
+  shippingZoneId?: string | null;
+  deliveryMode?: "delivery" | "pickup";
+  district?: string | null;
+  area?: string | null;
+}) {
+  const db = getDb();
+  const hasAddressContext =
+    params.deliveryMode === "pickup" ||
+    Boolean(params.district?.trim()) ||
+    Boolean(params.area?.trim());
+
+  if (hasAddressContext) {
+    const derivedCode = resolveShippingZoneCodeForAddress({
+      district: params.district,
+      area: params.area,
+      deliveryMode: params.deliveryMode,
+    });
+    const byCode = db
+      .select()
+      .from(shippingZones)
+      .where(and(eq(shippingZones.code, derivedCode), eq(shippingZones.isActive, true)))
+      .get();
+    if (byCode) return byCode;
+  }
+
+  if (params.shippingZoneId) {
+    const byId = db
+      .select()
+      .from(shippingZones)
+      .where(eq(shippingZones.id, params.shippingZoneId))
+      .get();
+    if (byId && byId.isActive) return byId;
+  }
+
+  throw new OrderError("Selected shipping method is unavailable.", 400);
 }
 
 /**
@@ -97,14 +160,12 @@ export function quoteCheckout(input: QuoteCheckoutInput) {
     throw new OrderError("Your bag is empty.", 400);
   }
   const db = getDb();
-  const zone = db
-    .select()
-    .from(shippingZones)
-    .where(eq(shippingZones.id, input.shippingZoneId))
-    .get();
-  if (!zone || !zone.isActive) {
-    throw new OrderError("Selected shipping method is unavailable.", 400);
-  }
+  const zone = resolveAuthoritativeShippingZone({
+    shippingZoneId: input.shippingZoneId,
+    deliveryMode: input.deliveryMode,
+    district: input.shippingAddress?.district,
+    area: input.shippingAddress?.area,
+  });
   const tax = getTaxConfig();
   const now = new Date();
 
@@ -207,6 +268,14 @@ export function quoteCheckout(input: QuoteCheckoutInput) {
 
   return {
     totals,
+    resolvedShippingZone: {
+      id: zone.id,
+      code: zone.code,
+      name: zone.name,
+      rateMinor: zone.rateMinor,
+      estimatedDays: zone.estimatedDays,
+      methodType: zone.methodType,
+    },
     couponCodeApplied: totals.couponCodeApplied,
     giftCardCodeApplied: totals.giftCardMinor > 0 ? giftCardCodeApplied : null,
     loyaltyPointsApplied,
@@ -247,6 +316,20 @@ export function normalizePaymentReference(raw: string | null | undefined): strin
   return cleaned.length > 0 ? cleaned : null;
 }
 
+export function normalizeSenderLast4(raw: string | null | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const digits = toAsciiDigits(raw).replace(/\D/g, "");
+  if (digits.length === 0) return null;
+  if (digits.length !== 4) {
+    throw new OrderError("Enter the last 4 digits of the sending mobile number.", 400);
+  }
+  return digits;
+}
+
+export function hashOrderAccessKey(rawKey: string): string {
+  return crypto.createHash("sha256").update(rawKey.trim()).digest("hex");
+}
+
 export function getActiveShippingZones() {
   ensureSeededOnce();
   const db = getDb();
@@ -283,6 +366,7 @@ export function getEnabledPaymentMethods() {
     .from(paymentMethods)
     .where(eq(paymentMethods.isEnabled, true))
     .all()
+    .filter((pm) => isManualPaymentMethodReady(pm))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
@@ -299,6 +383,42 @@ export function placeOrder(input: PlaceOrderInput) {
   const sqlite = getSqlite();
   const db = getDb();
 
+  // Task 3.1: Validate & normalize Bangladesh mobile number on the server
+  const normalizedCustomerPhone = normalizeBangladeshPhone(input.customerPhone);
+  if (!normalizedCustomerPhone) {
+    throw new OrderError("Enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX).", 400);
+  }
+  const normalizedShipPhone = input.shippingAddress.phone?.trim()
+    ? normalizeBangladeshPhone(input.shippingAddress.phone)
+    : normalizedCustomerPhone;
+  if (!normalizedShipPhone) {
+    throw new OrderError(
+      "Enter a valid 11-digit Bangladesh delivery phone number (01XXXXXXXXX).",
+      400,
+    );
+  }
+
+  // Task 3.3: Email is optional unless paying via SSLCommerz (which requires cus_email)
+  const normalizedEmail = (input.customerEmail ?? "").trim().toLowerCase();
+  if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new OrderError("Enter a valid email address or leave it blank.", 400);
+  }
+  if (input.paymentMethodCode === "sslcommerz" && !normalizedEmail) {
+    throw new OrderError("Please enter your email address to pay online with SSLCommerz.", 400);
+  }
+
+  const normalizedSenderLast4 = normalizeSenderLast4(input.paymentSenderLast4);
+  const normalizedShippingAddress: ShippingAddressInput = {
+    ...input.shippingAddress,
+    recipientName: input.shippingAddress.recipientName.trim() || input.customerName.trim(),
+    phone: normalizedShipPhone,
+    division: input.shippingAddress.division.trim(),
+    district: input.shippingAddress.district.trim(),
+    area: input.shippingAddress.area.trim(),
+    streetAddress: input.shippingAddress.streetAddress.trim(),
+    postalCode: input.shippingAddress.postalCode?.trim() || undefined,
+  };
+
   const tx = sqlite.transaction(() => {
     // 1. Idempotency check (safe retry)
     if (input.idempotencyKey) {
@@ -308,19 +428,24 @@ export function placeOrder(input: PlaceOrderInput) {
         .where(eq(orders.idempotencyKey, input.idempotencyKey))
         .get();
       if (existing) {
-        return { order: getOrderDetailById(existing.id)!, deduplicated: true };
+        return {
+          order: getOrderDetailById(existing.id)!,
+          deduplicated: true,
+          accessKey: null as string | null,
+        };
       }
     }
 
-    // 2. Load authoritative shipping zone & tax settings
-    const zone = db
-      .select()
-      .from(shippingZones)
-      .where(eq(shippingZones.id, input.shippingZoneId))
-      .get();
-    if (!zone || !zone.isActive) {
-      throw new OrderError("Selected shipping method is unavailable.", 400);
-    }
+    // 2. Load authoritative shipping zone (derived from district/area/pickup mode) & tax settings
+    const deliveryMode =
+      input.deliveryMode ??
+      (input.shippingZoneId === "zone_store_pickup" ? "pickup" : "delivery");
+    const zone = resolveAuthoritativeShippingZone({
+      shippingZoneId: input.shippingZoneId,
+      deliveryMode,
+      district: normalizedShippingAddress.district,
+      area: normalizedShippingAddress.area,
+    });
 
     const tax = getTaxConfig();
 
@@ -330,9 +455,23 @@ export function placeOrder(input: PlaceOrderInput) {
       .from(paymentMethods)
       .where(eq(paymentMethods.code, input.paymentMethodCode))
       .get();
-    if (!pmRow || !pmRow.isEnabled) {
+    if (!pmRow || !pmRow.isEnabled || !isManualPaymentMethodReady(pmRow)) {
       throw new OrderError("Selected payment method is unavailable.", 400);
     }
+
+    // Task 3.7: Enforce blocked phone list and open COD order limit for COD orders
+    if (pmRow.code === "cod") {
+      if (isPhoneBlocked(normalizedCustomerPhone) || isPhoneBlocked(normalizedShipPhone)) {
+        throw new OrderError(getCodBlockedMessage(), 403);
+      }
+      const settings = getStoreSettingsMap();
+      const maxOpenCod = Math.max(1, Number(settings.cod_max_open_orders || 3) || 3);
+      const history = getPhoneOrderHistory(normalizedCustomerPhone);
+      if (history.openCod >= maxOpenCod) {
+        throw new OrderError(getCodOpenLimitMessage(maxOpenCod), 429);
+      }
+    }
+
     const normalizedRef = normalizePaymentReference(input.paymentReference);
     if (normalizedRef) {
       const existingRef = db
@@ -350,6 +489,7 @@ export function placeOrder(input: PlaceOrderInput) {
       }
     }
 
+    // Validate manual payment references before deducting stock
     const paymentInit = resolvePaymentInitiation({
       methodCode: input.paymentMethodCode,
       paymentReference: normalizedRef,
@@ -423,7 +563,7 @@ export function placeOrder(input: PlaceOrderInput) {
           categoryId: l.categoryId,
           lineTotalMinor: l.unitPriceMinor * l.quantity,
         })),
-        customerEmail: input.customerEmail,
+        customerEmail: normalizedEmail || null,
         userId: input.userId,
         now,
       });
@@ -543,6 +683,24 @@ export function placeOrder(input: PlaceOrderInput) {
 
     // If gift card covered the entire balance, mark order paid automatically
     const coveredByGiftCard = totals.giftCardMinor > 0 && totals.totalMinor === 0;
+    const codRequiresConfirm =
+      pmRow.code === "cod" &&
+      !coveredByGiftCard &&
+      shouldRequireCodConfirmation({
+        phone: normalizedCustomerPhone,
+        totalMinor: totals.totalMinor,
+      });
+    const initialStatus: OrderStatus = coveredByGiftCard
+      ? "processing"
+      : pmRow.code === "cod"
+        ? codRequiresConfirm
+          ? "on_hold"
+          : "processing"
+        : paymentInit.initialOrderStatus;
+
+    // Task 3.9: Long random private confirmation key (only SHA-256 hash is persisted)
+    const rawAccessKey = crypto.randomBytes(24).toString("hex");
+    const accessKeyHash = hashOrderAccessKey(rawAccessKey);
 
     // Task 2.2: Compute pending loyalty points — awarded ONLY after delivery & payment
     const pendingEarnedPoints =
@@ -559,18 +717,25 @@ export function placeOrder(input: PlaceOrderInput) {
         orderNumber,
         idempotencyKey: input.idempotencyKey ?? null,
         userId: input.userId ?? null,
-        customerEmail: input.customerEmail.trim().toLowerCase(),
+        customerEmail: normalizedEmail,
         customerName: input.customerName.trim(),
-        customerPhone: input.customerPhone.trim(),
-        status: coveredByGiftCard ? "processing" : paymentInit.initialOrderStatus,
+        customerPhone: normalizedCustomerPhone,
+        status: initialStatus,
         paymentStatus: coveredByGiftCard ? "paid" : paymentInit.initialPaymentStatus,
         fulfillmentStatus: "unfulfilled",
         paymentMethodCode: pmRow.code,
         paymentMethodName: pmRow.name,
         paymentReference: normalizedRef,
+        paymentSenderLast4: normalizedSenderLast4,
+        accessKeyHash,
+        codConfirmedAt: pmRow.code === "cod" && !codRequiresConfirm ? nowIso : null,
+        codConfirmedBy: pmRow.code === "cod" && !codRequiresConfirm ? "auto" : null,
+        codOtpHash: null,
+        codOtpExpiresAt: null,
+        needsRefundReview: false,
         shippingZoneId: zone.id,
         shippingMethodName: zone.name,
-        shippingAddressJson: JSON.stringify(input.shippingAddress),
+        shippingAddressJson: JSON.stringify(normalizedShippingAddress),
         currency: "BDT",
         subtotalMinor: totals.subtotalMinor,
         discountMinor: totals.discountMinor,
@@ -683,7 +848,7 @@ export function placeOrder(input: PlaceOrderInput) {
           couponId: couponRow.id,
           orderId,
           userId: input.userId ?? null,
-          customerEmail: input.customerEmail.trim().toLowerCase(),
+          customerEmail: normalizedEmail,
           discountMinor: totals.discountMinor,
           createdAt: nowIso,
         })
@@ -698,26 +863,35 @@ export function placeOrder(input: PlaceOrderInput) {
         .run();
     }
 
-    return { order: getOrderDetailById(orderId)!, deduplicated: false, lowStockAlerts };
+    return {
+      order: getOrderDetailById(orderId)!,
+      deduplicated: false,
+      accessKey: rawAccessKey,
+      lowStockAlerts,
+    };
   });
 
   const result = tx.immediate();
 
   if (!result.deduplicated) {
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    void sendNotificationEvent({
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const privateOrderUrl = result.accessKey
+      ? `${siteUrl}/orders/${encodeURIComponent(result.order.orderNumber)}?key=${encodeURIComponent(result.accessKey)}`
+      : `${siteUrl}/orders/track?order=${encodeURIComponent(result.order.orderNumber)}`;
+
+    void sendOrderLifecycleNotification({
       eventKey: "order_placed",
-      recipient: result.order.customerEmail,
+      customerPhone: result.order.customerPhone,
+      customerEmail: result.order.customerEmail,
+      orderId: result.order.id,
       variables: {
         customerName: result.order.customerName,
         orderNumber: result.order.orderNumber,
-        totalFormatted: formatMoneyMinor(result.order.totalMinor),
+        totalFormatted: formatTkMinor(result.order.totalMinor),
         paymentMethodName: result.order.paymentMethodName,
         paymentStatus: result.order.paymentStatus,
-        trackUrl: `${siteUrl}/orders/track?order=${encodeURIComponent(result.order.orderNumber)}`,
+        trackUrl: privateOrderUrl,
       },
-      referenceType: "order",
-      referenceId: result.order.id,
     });
 
     void dispatchOutboundWebhook("order.created", {
@@ -750,7 +924,186 @@ export function placeOrder(input: PlaceOrderInput) {
     }
   }
 
-  return { order: result.order, deduplicated: result.deduplicated };
+  return {
+    order: result.order,
+    deduplicated: result.deduplicated,
+    accessKey: result.accessKey,
+  };
+}
+
+/**
+ * Task 3.9: Looks up a full order confirmation by orderNumber + private key using constant-time
+ * SHA-256 verification. Returns null on missing or wrong key so callers return HTTP 404.
+ */
+export function getOrderByNumberAndAccessKey(orderNumber: string, rawKey: string | null | undefined) {
+  if (!orderNumber?.trim() || !rawKey?.trim()) return null;
+  const db = getDb();
+  const row = db
+    .select()
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber.trim().toUpperCase()))
+    .get();
+  if (!row || !row.accessKeyHash) return null;
+
+  const candidateHash = hashOrderAccessKey(rawKey);
+  const a = Buffer.from(candidateHash, "hex");
+  const b = Buffer.from(row.accessKeyHash, "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return null;
+  }
+
+  const detail = getOrderDetailById(row.id);
+  if (!detail) return null;
+  return {
+    ...detail,
+    events: detail.events.filter((e) => e.visibleToCustomer),
+  };
+}
+
+/**
+ * Task 3.4: Manual bKash/Nagad/Bank verification queue (Approve or Reject).
+ * Approving marks paid + processing and notifies buyer; rejecting cancels + restores stock + notifies buyer.
+ */
+export function verifyManualPaymentAdmin(params: {
+  orderId: string;
+  decision: "approve" | "reject";
+  note?: string;
+  actor: { id: string; email: string; role: string };
+}) {
+  const sqlite = getSqlite();
+  const db = getDb();
+
+  const result = sqlite.transaction(() => {
+    const order = db.select().from(orders).where(eq(orders.id, params.orderId)).get();
+    if (!order) throw new OrderError("Order not found.", 404);
+    if (order.paymentStatus === "paid" && params.decision === "approve") {
+      return { order: getOrderDetailById(order.id)!, changed: false };
+    }
+    if (order.status === "cancelled" || order.status === "refunded") {
+      throw new OrderError(`Cannot verify payment on a ${order.status} order.`, 400);
+    }
+
+    const now = new Date().toISOString();
+    const noteText = params.note?.trim() || "";
+
+    if (params.decision === "approve") {
+      db.update(orders)
+        .set({
+          paymentStatus: "paid",
+          status:
+            order.status === "on_hold" || order.status === "pending_payment"
+              ? "processing"
+              : order.status,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, order.id))
+        .run();
+
+      maybeAwardOrderLoyaltyPointsWithinTx(db, order.id);
+
+      db.insert(orderEvents)
+        .values({
+          id: crypto.randomUUID(),
+          orderId: order.id,
+          type: "payment_verified",
+          message: `Manual payment approved${order.paymentReference ? ` (TrxID: ${order.paymentReference})` : ""}.${noteText ? ` ${noteText}` : ""}`,
+          visibleToCustomer: true,
+          actorUserId: params.actor.id,
+          createdAt: now,
+        })
+        .run();
+
+      recordAuditLog({
+        actorUserId: params.actor.id,
+        actorEmail: params.actor.email,
+        actorRole: params.actor.role,
+        action: "order.payment_approved",
+        entityType: "order",
+        entityId: order.id,
+        summary: `Approved manual payment for ${order.orderNumber}`,
+        metadata: { paymentReference: order.paymentReference, note: noteText },
+      });
+    } else {
+      restoreOrderStockWithinTx(db, {
+        orderId: order.id,
+        reason: "order_failed_restock",
+        actorUserId: params.actor.id,
+        note: `Manual payment rejected for ${order.orderNumber}${noteText ? `: ${noteText}` : ""}`,
+      });
+      reverseOrderBenefitsWithinTx(db, {
+        orderId: order.id,
+        reason: "manual_payment_rejected",
+        actorUserId: params.actor.id,
+      });
+
+      db.update(orders)
+        .set({
+          paymentStatus: "failed",
+          status: "cancelled",
+          fulfillmentStatus: "cancelled",
+          updatedAt: now,
+        })
+        .where(eq(orders.id, order.id))
+        .run();
+
+      db.insert(orderEvents)
+        .values({
+          id: crypto.randomUUID(),
+          orderId: order.id,
+          type: "payment_rejected",
+          message: `Manual payment could not be matched and was rejected.${noteText ? ` ${noteText}` : ""}`,
+          visibleToCustomer: true,
+          actorUserId: params.actor.id,
+          createdAt: now,
+        })
+        .run();
+
+      recordAuditLog({
+        actorUserId: params.actor.id,
+        actorEmail: params.actor.email,
+        actorRole: params.actor.role,
+        action: "order.payment_rejected",
+        entityType: "order",
+        entityId: order.id,
+        summary: `Rejected manual payment for ${order.orderNumber}`,
+        metadata: { paymentReference: order.paymentReference, note: noteText },
+      });
+    }
+
+    return { order: getOrderDetailById(order.id)!, changed: true };
+  }).immediate();
+
+  if (result.changed) {
+    const settings = getStoreSettingsMap();
+    const supportPhone = settings.support_phone?.trim() || settings.contact_email?.trim() || "DRIP 4 support";
+    if (params.decision === "approve") {
+      void sendOrderLifecycleNotification({
+        eventKey: "payment_confirmed",
+        customerPhone: result.order.customerPhone,
+        customerEmail: result.order.customerEmail,
+        orderId: result.order.id,
+        variables: {
+          customerName: result.order.customerName,
+          orderNumber: result.order.orderNumber,
+          totalFormatted: formatTkMinor(result.order.totalMinor),
+        },
+      });
+    } else {
+      void sendOrderLifecycleNotification({
+        eventKey: "payment_rejected",
+        customerPhone: result.order.customerPhone,
+        customerEmail: result.order.customerEmail,
+        orderId: result.order.id,
+        variables: {
+          customerName: result.order.customerName,
+          orderNumber: result.order.orderNumber,
+          supportPhone,
+        },
+      });
+    }
+  }
+
+  return result.order;
 }
 
 export function getOrderDetailById(orderId: string) {
@@ -1132,37 +1485,92 @@ export function updateOrderAdmin(params: {
     return {
       order: getOrderDetailById(existing.id)!,
       paymentBecamePaid: nextPayment === "paid" && existing.paymentStatus !== "paid",
+      statusBecameConfirmed:
+        (existing.status === "on_hold" || existing.status === "pending_payment") &&
+        nextStatus === "processing",
+      becameDelivered:
+        nextFulfillment === "delivered" && existing.fulfillmentStatus !== "delivered",
+      becameCancelled: nextStatus === "cancelled" && existing.status !== "cancelled",
       dispatchedShipment: params.shipment ?? null,
     };
   }).immediate();
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const trackUrl = `${siteUrl}/orders/track?order=${encodeURIComponent(updated.order.orderNumber)}`;
+
   if (updated.paymentBecamePaid) {
-    void sendNotificationEvent({
+    void sendOrderLifecycleNotification({
       eventKey: "payment_confirmed",
-      recipient: updated.order.customerEmail,
+      customerPhone: updated.order.customerPhone,
+      customerEmail: updated.order.customerEmail,
+      orderId: updated.order.id,
       variables: {
         customerName: updated.order.customerName,
         orderNumber: updated.order.orderNumber,
-        totalFormatted: formatMoneyMinor(updated.order.totalMinor),
+        totalFormatted: formatTkMinor(updated.order.totalMinor),
       },
-      referenceType: "order",
-      referenceId: updated.order.id,
+    });
+  } else if (updated.statusBecameConfirmed) {
+    void sendOrderLifecycleNotification({
+      eventKey: "order_confirmed",
+      customerPhone: updated.order.customerPhone,
+      customerEmail: updated.order.customerEmail,
+      orderId: updated.order.id,
+      variables: {
+        customerName: updated.order.customerName,
+        orderNumber: updated.order.orderNumber,
+        totalFormatted: formatTkMinor(updated.order.totalMinor),
+      },
     });
   }
+
   if (updated.dispatchedShipment) {
-    void sendNotificationEvent({
+    const codDue =
+      updated.order.paymentMethodCode === "cod" &&
+      updated.order.paymentStatus !== "paid" &&
+      updated.order.totalMinor > 0;
+    void sendOrderLifecycleNotification({
       eventKey: "order_shipped",
-      recipient: updated.order.customerEmail,
+      customerPhone: updated.order.customerPhone,
+      customerEmail: updated.order.customerEmail,
+      orderId: updated.order.id,
       variables: {
         customerName: updated.order.customerName,
         orderNumber: updated.order.orderNumber,
         courierName: updated.dispatchedShipment.courierName,
         trackingNumber: updated.dispatchedShipment.trackingNumber,
-        trackUrl: `${siteUrl}/orders/track?order=${encodeURIComponent(updated.order.orderNumber)}`,
+        codInstruction: codDue
+          ? ` Please keep ${formatTkMinor(updated.order.totalMinor)} ready.`
+          : "",
+        trackUrl,
       },
-      referenceType: "order",
-      referenceId: updated.order.id,
+    });
+  }
+
+  if (updated.becameDelivered) {
+    void sendOrderLifecycleNotification({
+      eventKey: "order_delivered",
+      customerPhone: updated.order.customerPhone,
+      customerEmail: updated.order.customerEmail,
+      orderId: updated.order.id,
+      variables: {
+        customerName: updated.order.customerName,
+        orderNumber: updated.order.orderNumber,
+        trackUrl,
+      },
+    });
+  }
+
+  if (updated.becameCancelled) {
+    void sendOrderLifecycleNotification({
+      eventKey: "order_cancelled",
+      customerPhone: updated.order.customerPhone,
+      customerEmail: updated.order.customerEmail,
+      orderId: updated.order.id,
+      variables: {
+        customerName: updated.order.customerName,
+        orderNumber: updated.order.orderNumber,
+      },
     });
   }
   void dispatchOutboundWebhook("order.updated", {

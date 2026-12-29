@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Printer, ShoppingBag, Truck, X } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Printer, ShieldCheck, ShoppingBag, Truck, X } from "lucide-react";
 import {
   AdminEmptyState,
   AdminNotice,
@@ -34,8 +34,12 @@ interface OrderListItem {
   status: string;
   paymentStatus: string;
   fulfillmentStatus: string;
+  paymentMethodCode?: string;
   paymentMethodName: string;
   paymentReference: string | null;
+  paymentSenderLast4?: string | null;
+  needsRefundReview?: boolean;
+  codConfirmedAt?: string | null;
   shippingMethodName: string;
   totalMinor: number;
   itemCount: number;
@@ -92,6 +96,17 @@ interface OrderDetail extends OrderListItem {
   }[];
 }
 
+interface PhoneHistorySummary {
+  phone: string;
+  total: number;
+  delivered: number;
+  cancelled: number;
+  refused: number;
+  openCod: number;
+  blocked: boolean;
+  blockReason: string | null;
+}
+
 export function AdminOrdersPanel({
   canWrite,
   canRefund,
@@ -102,9 +117,14 @@ export function AdminOrdersPanel({
   const { theme } = useAdminTheme();
   const [orders, setOrders] = React.useState<OrderListItem[]>([]);
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [queueFilter, setQueueFilter] = React.useState<
+    "all" | "payments_to_check" | "cod_waiting" | "refund_needed"
+  >("all");
   const [query, setQuery] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [selected, setSelected] = React.useState<OrderDetail | null>(null);
+  const [phoneHistory, setPhoneHistory] = React.useState<PhoneHistorySummary | null>(null);
+  const [blockReason, setBlockReason] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
 
@@ -128,6 +148,7 @@ export function AdminOrdersPanel({
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== "all") qs.set("status", statusFilter);
+      if (queueFilter !== "all") qs.set("queue", queueFilter);
       if (query.trim()) qs.set("q", query.trim());
       const res = await fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" });
       if (res.ok) {
@@ -137,12 +158,13 @@ export function AdminOrdersPanel({
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, query]);
+  }, [statusFilter, queueFilter, query]);
 
   React.useEffect(() => {
     let active = true;
     const qs = new URLSearchParams();
     if (statusFilter !== "all") qs.set("status", statusFilter);
+    if (queueFilter !== "all") qs.set("queue", queueFilter);
     if (query.trim()) qs.set("q", query.trim());
     fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -157,7 +179,7 @@ export function AdminOrdersPanel({
     return () => {
       active = false;
     };
-  }, [statusFilter, query]);
+  }, [statusFilter, queueFilter, query]);
 
   const openOrder = async (id: string) => {
     setNotice(null);
@@ -166,6 +188,8 @@ export function AdminOrdersPanel({
       const data = await res.json();
       const o = data.order as OrderDetail;
       setSelected(o);
+      setPhoneHistory((data.phoneHistory as PhoneHistorySummary) ?? null);
+      setBlockReason("");
       setNextStatus(o.status);
       setNextPayment(o.paymentStatus);
       setNextFulfillment(o.fulfillmentStatus);
@@ -249,6 +273,31 @@ export function AdminOrdersPanel({
           </>
         }
       />
+
+      {/* Queue quick filters (Tasks 3.4, 3.5, 3.7) */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", "All orders"],
+            ["payments_to_check", "Payments to check"],
+            ["cod_waiting", "COD waiting confirmation"],
+            ["refund_needed", "Refund needed"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setQueueFilter(key)}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              queueFilter === key
+                ? "border-foreground bg-foreground text-background"
+                : "border-border bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {loading ? (
         <AdminSkeletonTable rows={5} />
@@ -351,6 +400,245 @@ export function AdminOrdersPanel({
               <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
                 {notice && <AdminNotice>{notice}</AdminNotice>}
 
+                {/* Task 3.5: Late payment on cancelled order alert */}
+                {selected.needsRefundReview && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <div>
+                      <p className="font-semibold">Refund needed — late online payment received</p>
+                      <p className="mt-0.5">
+                        Money arrived after this order was cancelled. The order was NOT re-opened;
+                        refund the customer and record it below.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Task 3.4: Manual bKash/Nagad Approve or Reject */}
+                {canWrite &&
+                  selected.paymentStatus === "pending_verification" &&
+                  selected.status !== "cancelled" &&
+                  selected.status !== "refunded" && (
+                    <div className="space-y-2.5 rounded-xl border border-foreground/30 bg-muted/40 p-4 text-xs print:hidden">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                          <ShieldCheck className="size-4" /> Manual Payment to Check
+                        </p>
+                        <span className="font-mono text-foreground">
+                          {selected.paymentReference || "No TrxID"}
+                          {selected.paymentSenderLast4
+                            ? ` · From …${selected.paymentSenderLast4}`
+                            : ""}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">
+                        Verify {formatMoneyMinor(selected.totalMinor)} received via{" "}
+                        {selected.paymentMethodName}, then approve or reject (both notify the
+                        customer).
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={async () => {
+                            setSaving(true);
+                            setNotice(null);
+                            try {
+                              const res = await fetch(
+                                `/api/admin/orders/${selected.id}/verify-payment`,
+                                {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ decision: "approve" }),
+                                },
+                              );
+                              const data = await res.json();
+                              if (!res.ok) {
+                                setNotice(data.error || "Could not approve payment.");
+                              } else {
+                                setSelected(data.order);
+                                setNextStatus(data.order.status);
+                                setNextPayment(data.order.paymentStatus);
+                                setNotice("Payment approved and buyer notified.");
+                                await loadOrders();
+                              }
+                            } finally {
+                              setSaving(false);
+                            }
+                          }}
+                          className={adminBtnPrimary}
+                        >
+                          Approve payment
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={async () => {
+                            setSaving(true);
+                            setNotice(null);
+                            try {
+                              const res = await fetch(
+                                `/api/admin/orders/${selected.id}/verify-payment`,
+                                {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ decision: "reject" }),
+                                },
+                              );
+                              const data = await res.json();
+                              if (!res.ok) {
+                                setNotice(data.error || "Could not reject payment.");
+                              } else {
+                                setSelected(data.order);
+                                setNextStatus(data.order.status);
+                                setNextPayment(data.order.paymentStatus);
+                                setNextFulfillment(data.order.fulfillmentStatus);
+                                setNotice("Payment rejected, stock restored, and buyer notified.");
+                                await loadOrders();
+                              }
+                            } finally {
+                              setSaving(false);
+                            }
+                          }}
+                          className={adminBtnDanger}
+                        >
+                          Reject payment
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {/* Task 3.7: One-tap COD confirmation */}
+                {canWrite &&
+                  selected.paymentMethodCode === "cod" &&
+                  selected.status === "on_hold" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-foreground/30 bg-muted/40 p-4 text-xs print:hidden">
+                      <div>
+                        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                          <CheckCircle2 className="size-4" /> Cash on Delivery waiting confirmation
+                        </p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          Call {selected.customerPhone} to confirm, then tap to unlock packing &amp;
+                          courier dispatch.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={async () => {
+                          setSaving(true);
+                          setNotice(null);
+                          try {
+                            const res = await fetch(
+                              `/api/admin/orders/${selected.id}/confirm-cod`,
+                              { method: "POST" },
+                            );
+                            const data = await res.json();
+                            if (!res.ok) {
+                              setNotice(data.error || "Could not confirm COD order.");
+                            } else {
+                              setSelected(data.order);
+                              setNextStatus(data.order.status);
+                              setNotice("COD order confirmed and buyer notified.");
+                              await loadOrders();
+                            }
+                          } finally {
+                            setSaving(false);
+                          }
+                        }}
+                        className={adminBtnPrimary}
+                      >
+                        Confirm COD
+                      </button>
+                    </div>
+                  )}
+
+                {/* Task 3.7: Phone History & Block controls */}
+                {phoneHistory && (
+                  <div className="space-y-2.5 rounded-xl border border-border p-4 text-xs print:hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-medium text-foreground">
+                        Phone history ({phoneHistory.phone})
+                      </p>
+                      {phoneHistory.blocked && (
+                        <AdminStatusPill label={`Blocked: ${phoneHistory.blockReason}`} tone="danger" />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-4 text-muted-foreground">
+                      <span>Total: <strong className="text-foreground">{phoneHistory.total}</strong></span>
+                      <span>Delivered: <strong className="text-foreground">{phoneHistory.delivered}</strong></span>
+                      <span>Cancelled: <strong className="text-foreground">{phoneHistory.cancelled}</strong></span>
+                      <span>Refused COD: <strong className="text-foreground">{phoneHistory.refused}</strong></span>
+                      <span>Open COD: <strong className="text-foreground">{phoneHistory.openCod}</strong></span>
+                    </div>
+                    {canWrite && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {phoneHistory.blocked ? (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={async () => {
+                              setSaving(true);
+                              try {
+                                await fetch("/api/admin/blocked-phones", {
+                                  method: "DELETE",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ phone: phoneHistory.phone }),
+                                });
+                                await openOrder(selected.id);
+                                setNotice(`Unblocked ${phoneHistory.phone}.`);
+                              } finally {
+                                setSaving(false);
+                              }
+                            }}
+                            className={adminBtnSecondary}
+                          >
+                            Unblock number
+                          </button>
+                        ) : (
+                          <>
+                            <input
+                              value={blockReason}
+                              onChange={(e) => setBlockReason(e.target.value)}
+                              placeholder="Reason to block for COD (e.g. refused 2 parcels)"
+                              className={`${adminInputClass} flex-1`}
+                            />
+                            <button
+                              type="button"
+                              disabled={saving || blockReason.trim().length < 3}
+                              onClick={async () => {
+                                setSaving(true);
+                                try {
+                                  const res = await fetch("/api/admin/blocked-phones", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      phone: phoneHistory.phone,
+                                      reason: blockReason.trim(),
+                                    }),
+                                  });
+                                  const data = await res.json();
+                                  if (!res.ok) {
+                                    setNotice(data.error || "Could not block number.");
+                                  } else {
+                                    await openOrder(selected.id);
+                                    setNotice(`Blocked ${phoneHistory.phone} from future COD orders.`);
+                                  }
+                                } finally {
+                                  setSaving(false);
+                                }
+                              }}
+                              className={adminBtnDanger}
+                            >
+                              <Ban className="size-3" /> Block number
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
               {/* Address & Payment Ref */}
               <div className="grid gap-4 rounded-xl border border-border p-4 text-xs sm:grid-cols-2">
                 <div>
@@ -372,6 +660,9 @@ export function AdminOrdersPanel({
                   {selected.paymentReference && (
                     <p className="mt-0.5 font-medium text-foreground">
                       TrxID / Ref: {selected.paymentReference}
+                      {selected.paymentSenderLast4
+                        ? ` (From …${selected.paymentSenderLast4})`
+                        : ""}
                     </p>
                   )}
                   {selected.customerNote && (

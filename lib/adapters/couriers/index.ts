@@ -2,11 +2,14 @@ import crypto from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { orderEvents, orders, shipments } from "@/db/schema";
-import { sendNotificationEvent } from "@/lib/adapters/notifications";
+import { sendOrderLifecycleNotification } from "@/lib/adapters/notifications";
 import { recordAuditLog } from "@/lib/domain/audit";
 import { isFeatureEnabled } from "@/lib/domain/feature-flags";
 import { dispatchOutboundWebhook } from "@/lib/domain/integrations-service";
+import { formatTkMinor } from "@/lib/domain/money";
+import { maybeAwardOrderLoyaltyPointsWithinTx } from "@/lib/domain/order-benefits";
 import { OrderError } from "@/lib/domain/orders-service";
+import { normalizeBangladeshPhone } from "@/lib/domain/phone";
 import { isProductionRuntime } from "@/lib/env";
 
 export const COURIER_PROVIDERS = ["steadfast", "pathao", "redx", "manual"] as const;
@@ -59,10 +62,16 @@ export async function dispatchCourierShipment(params: {
   const order = db.select().from(orders).where(eq(orders.id, params.orderId)).get();
   if (!order) throw new OrderError("Order not found.", 404);
 
-  // Task 2.8 Rule 1: Block shipping cancelled, failed, or refunded orders
+  // Task 2.8 Rule 1 & Task 3.7: Block shipping cancelled, failed, refunded, or unconfirmed orders
   if (order.status === "cancelled" || order.status === "failed" || order.status === "refunded") {
     throw new OrderError(
       `Cannot book a courier parcel for a ${order.status} order.`,
+      400,
+    );
+  }
+  if (order.status === "on_hold" && order.paymentMethodCode === "cod") {
+    throw new OrderError(
+      "Confirm this Cash on Delivery order before booking a courier parcel.",
       400,
     );
   }
@@ -168,6 +177,10 @@ export async function dispatchCourierShipment(params: {
       order.paymentMethodCode === "cod" && order.paymentStatus !== "paid"
         ? Math.round(order.totalMinor / 100)
         : 0;
+    const recipientPhone =
+      normalizeBangladeshPhone(shippingAddress.phone) ??
+      normalizeBangladeshPhone(order.customerPhone) ??
+      order.customerPhone;
     const res = await doFetch("https://portal.packzy.com/api/v1/create_order", {
       method: "POST",
       headers: {
@@ -178,7 +191,7 @@ export async function dispatchCourierShipment(params: {
       body: JSON.stringify({
         invoice: order.orderNumber,
         recipient_name: shippingAddress.recipientName || order.customerName,
-        recipient_phone: shippingAddress.phone || order.customerPhone,
+        recipient_phone: recipientPhone,
         recipient_address: `${shippingAddress.streetAddress ?? ""}, ${shippingAddress.area ?? ""}, ${shippingAddress.district ?? ""}`,
         cod_amount: codAmount,
         note: params.note || order.customerNote || "",
@@ -207,6 +220,10 @@ export async function dispatchCourierShipment(params: {
       order.paymentMethodCode === "cod" && order.paymentStatus !== "paid"
         ? Math.round(order.totalMinor / 100)
         : 0;
+    const recipientPhone =
+      normalizeBangladeshPhone(shippingAddress.phone) ??
+      normalizeBangladeshPhone(order.customerPhone) ??
+      order.customerPhone;
     const res = await doFetch("https://openapi.redx.com.bd/v1.0.0-beta/parcel", {
       method: "POST",
       headers: {
@@ -215,7 +232,7 @@ export async function dispatchCourierShipment(params: {
       },
       body: JSON.stringify({
         customer_name: shippingAddress.recipientName || order.customerName,
-        customer_phone: shippingAddress.phone || order.customerPhone,
+        customer_phone: recipientPhone,
         delivery_area: shippingAddress.area || "Dhaka",
         customer_address: shippingAddress.streetAddress || "Dhaka",
         merchant_invoice_id: order.orderNumber,
@@ -306,19 +323,24 @@ export async function dispatchCourierShipment(params: {
   });
 
   if (!needsChecking) {
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    void sendNotificationEvent({
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const codDue =
+      order.paymentMethodCode === "cod" &&
+      order.paymentStatus !== "paid" &&
+      order.totalMinor > 0;
+    void sendOrderLifecycleNotification({
       eventKey: "order_shipped",
-      recipient: order.customerEmail,
+      customerPhone: order.customerPhone,
+      customerEmail: order.customerEmail,
+      orderId: order.id,
       variables: {
         customerName: order.customerName,
         orderNumber: order.orderNumber,
         courierName: courierDisplayName,
         trackingNumber,
+        codInstruction: codDue ? ` Please keep ${formatTkMinor(order.totalMinor)} ready.` : "",
         trackUrl: `${siteUrl}/orders/track?order=${encodeURIComponent(order.orderNumber)}`,
       },
-      referenceType: "order",
-      referenceId: order.id,
     });
   }
 
@@ -334,4 +356,201 @@ export async function dispatchCourierShipment(params: {
 
   const shipment = db.select().from(shipments).where(eq(shipments.id, shipmentId)).get()!;
   return { simulated: false, shipment, dispatchMode, needsChecking };
+}
+
+function mapSteadfastDeliveryStatus(rawStatus: string): {
+  shipmentStatus: string;
+  fulfillmentStatus: "shipped" | "delivered" | "returned" | null;
+} {
+  const s = rawStatus.trim().toLowerCase();
+  if (s === "delivered" || s === "partial_delivered") {
+    return { shipmentStatus: "delivered", fulfillmentStatus: "delivered" };
+  }
+  if (s === "cancelled" || s === "cancelled_approval_pending" || s === "returned") {
+    return { shipmentStatus: "returned", fulfillmentStatus: "returned" };
+  }
+  if (s === "in_review" || s === "pending" || s === "hold") {
+    return { shipmentStatus: "in_transit", fulfillmentStatus: null };
+  }
+  return { shipmentStatus: s || "dispatched", fulfillmentStatus: null };
+}
+
+function applyCourierDeliveryUpdate(params: {
+  orderId: string;
+  courierStatus: string;
+  courierName: string;
+  note?: string;
+}) {
+  const db = getDb();
+  const order = db.select().from(orders).where(eq(orders.id, params.orderId)).get();
+  if (!order) throw new OrderError("Order not found.", 404);
+
+  const mapped = mapSteadfastDeliveryStatus(params.courierStatus);
+  const now = new Date().toISOString();
+
+  const latestShipment = db
+    .select()
+    .from(shipments)
+    .where(and(eq(shipments.orderId, order.id), ne(shipments.status, "cancelled")))
+    .get();
+
+  if (latestShipment) {
+    db.update(shipments)
+      .set({
+        status: mapped.shipmentStatus,
+        deliveredAt: mapped.shipmentStatus === "delivered" ? (latestShipment.deliveredAt ?? now) : latestShipment.deliveredAt,
+        updatedAt: now,
+      })
+      .where(eq(shipments.id, latestShipment.id))
+      .run();
+  }
+
+  let becameDelivered = false;
+  if (mapped.fulfillmentStatus === "delivered" && order.fulfillmentStatus !== "delivered") {
+    // Task 3.8: Set deliveredAt & fulfillmentStatus="delivered", NEVER mark COD as paid automatically
+    db.update(orders)
+      .set({
+        fulfillmentStatus: "delivered",
+        deliveredAt: order.deliveredAt ?? now,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, order.id))
+      .run();
+    maybeAwardOrderLoyaltyPointsWithinTx(db, order.id);
+    becameDelivered = true;
+  } else if (mapped.fulfillmentStatus === "returned" && order.fulfillmentStatus !== "returned") {
+    db.update(orders)
+      .set({
+        fulfillmentStatus: "returned",
+        updatedAt: now,
+      })
+      .where(eq(orders.id, order.id))
+      .run();
+  }
+
+  db.insert(orderEvents)
+    .values({
+      id: crypto.randomUUID(),
+      orderId: order.id,
+      type: "courier_status",
+      message: `${params.courierName} update: ${params.courierStatus}${params.note ? ` (${params.note})` : ""}.`,
+      visibleToCustomer: mapped.fulfillmentStatus === "delivered",
+      actorUserId: null,
+      createdAt: now,
+    })
+    .run();
+
+  if (becameDelivered) {
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    void sendOrderLifecycleNotification({
+      eventKey: "order_delivered",
+      customerPhone: order.customerPhone,
+      customerEmail: order.customerEmail,
+      orderId: order.id,
+      variables: {
+        customerName: order.customerName,
+        orderNumber: order.orderNumber,
+        trackUrl: `${siteUrl}/orders/track?order=${encodeURIComponent(order.orderNumber)}`,
+      },
+    });
+  }
+
+  return {
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    courierStatus: params.courierStatus,
+    mappedFulfillmentStatus: mapped.fulfillmentStatus,
+    paymentStatus: order.paymentStatus,
+    deliveredAt: becameDelivered ? now : order.deliveredAt,
+  };
+}
+
+/**
+ * Task 3.8: Queries Steadfast `/status_by_invoice/{invoice}` and syncs delivery status safely.
+ */
+export async function checkSteadfastStatus(params: {
+  orderId: string;
+  fetchImpl?: typeof fetch;
+}) {
+  const apiKey = process.env.STEADFAST_API_KEY?.trim();
+  const secretKey = process.env.STEADFAST_SECRET_KEY?.trim();
+  if (!apiKey || !secretKey) {
+    throw new OrderError("Steadfast API credentials are not configured.", 503);
+  }
+  const db = getDb();
+  const order = db.select().from(orders).where(eq(orders.id, params.orderId)).get();
+  if (!order) throw new OrderError("Order not found.", 404);
+
+  const doFetch = params.fetchImpl ?? fetch;
+  const res = await doFetch(
+    `https://portal.packzy.com/api/v1/status_by_invoice/${encodeURIComponent(order.orderNumber)}`,
+    {
+      method: "GET",
+      headers: {
+        "Api-Key": apiKey,
+        "Secret-Key": secretKey,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(8000),
+    },
+  );
+  if (!res.ok) {
+    throw new OrderError(`Steadfast status check failed (HTTP ${res.status}).`, 502);
+  }
+  const data = (await res.json()) as { delivery_status?: string };
+  if (!data.delivery_status) {
+    throw new OrderError("Steadfast returned no delivery_status.", 502);
+  }
+
+  return applyCourierDeliveryUpdate({
+    orderId: order.id,
+    courierStatus: data.delivery_status,
+    courierName: "Steadfast Courier",
+  });
+}
+
+/**
+ * Task 3.8: Processes Steadfast webhook delivery notifications using Bearer token verification.
+ */
+export function processSteadfastWebhook(params: {
+  payload: {
+    invoice?: string;
+    status?: string;
+    delivery_status?: string;
+    tracking_message?: string;
+  };
+  bearerToken: string | null | undefined;
+  expectedTokenOverride?: string;
+}) {
+  const expected = (
+    params.expectedTokenOverride ?? process.env.STEADFAST_WEBHOOK_TOKEN
+  )?.trim();
+  if (!expected) {
+    throw new OrderError("Steadfast webhook token is not configured.", 503);
+  }
+  const provided = (params.bearerToken ?? "").replace(/^Bearer\s+/i, "").trim();
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || a.length === 0 || !crypto.timingSafeEqual(a, b)) {
+    throw new OrderError("Unauthorized Steadfast webhook token.", 401);
+  }
+
+  const invoice = params.payload.invoice?.trim().toUpperCase();
+  const status = (params.payload.status ?? params.payload.delivery_status ?? "").trim();
+  if (!invoice || !status) {
+    throw new OrderError("Missing invoice or status in Steadfast webhook.", 400);
+  }
+
+  const db = getDb();
+  const order = db.select().from(orders).where(eq(orders.orderNumber, invoice)).get();
+  if (!order) {
+    throw new OrderError(`Order ${invoice} not found.`, 404);
+  }
+
+  return applyCourierDeliveryUpdate({
+    orderId: order.id,
+    courierStatus: status,
+    courierName: "Steadfast Courier",
+    note: params.payload.tracking_message,
+  });
 }
