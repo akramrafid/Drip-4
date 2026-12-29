@@ -31,8 +31,7 @@ Last updated: 2026-12-29
 
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
-- Collect client facts from Section 3 of the master build prompt (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
-- **Security reminder ahead of Phase 1:** If any copy of DRIP 4 is currently online, change the default `admin@drip4.store` / `ChangeMe123!` password immediately and keep `drip4_master_build_prompt.md` out of public Git until Phase 1 is live.
+- Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 1 — Safety, Privacy and Files** (start with Task 1.1: remove production auto-seeding and default owner password, add `npm run admin:create`, force password change on first login, and remove pre-filled email from the admin login form).
+- **Phase 1 — Safety, Privacy and Files** (tasks 1.1–1.14).
