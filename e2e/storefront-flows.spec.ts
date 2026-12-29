@@ -156,6 +156,38 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
     const traversalRes = await page.request.get("/media/..%2Fpackage.json");
     expect(traversalRes.status()).toBe(404);
 
+    // Task 2.14: Saving settings without shipping zone areas/instructions preserves them
+    const settingsBeforeRes = await page.request.get("/api/admin/settings");
+    expect(settingsBeforeRes.status()).toBe(200);
+    const settingsBefore = await settingsBeforeRes.json();
+    const dhakaBefore = settingsBefore.shippingZones.find(
+      (z: { code: string }) => z.code === "dhaka_metro",
+    );
+    expect(dhakaBefore.areas.length).toBeGreaterThan(1);
+    const patchRes = await page.request.patch("/api/admin/settings", {
+      data: {
+        shippingZones: [
+          {
+            id: dhakaBefore.id,
+            code: dhakaBefore.code,
+            name: dhakaBefore.name,
+            methodType: dhakaBefore.methodType,
+            rateMinor: dhakaBefore.rateMinor,
+            freeShippingThresholdMinor: dhakaBefore.freeShippingThresholdMinor,
+            estimatedDays: dhakaBefore.estimatedDays,
+            isActive: dhakaBefore.isActive,
+          },
+        ],
+      },
+    });
+    expect(patchRes.status()).toBe(200);
+    const settingsAfter = await (await page.request.get("/api/admin/settings")).json();
+    const dhakaAfter = settingsAfter.shippingZones.find(
+      (z: { code: string }) => z.code === "dhaka_metro",
+    );
+    expect(dhakaAfter.areas).toEqual(dhakaBefore.areas);
+    expect(dhakaAfter.instructions).toEqual(dhakaBefore.instructions);
+
     // Navigate to Orders (mobile drawer or desktop sidebar)
     const mobileMenuBtn = page.getByRole("button", { name: "Open admin navigation" });
     if (await mobileMenuBtn.isVisible()) {
@@ -178,11 +210,18 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
 
     await expect(page.getByRole("heading", { level: 2, name: placedOrderNumber })).toBeVisible();
 
-    await page.getByLabel("Order Status").selectOption("completed");
-    await page.getByLabel("Fulfillment").selectOption("delivered");
-    await page.getByRole("button", { name: "Save order changes" }).click();
-
-    await expect(page.getByText("Order updated and audit logged.")).toBeVisible();
+    // Advance cleanly through Phase 2 strict workflow steps: Confirmed -> Packed -> Shipped -> Delivered -> Completed
+    for (const step of [
+      { status: "processing", fulfillment: "packing" },
+      { status: "processing", fulfillment: "shipped" },
+      { status: "processing", fulfillment: "delivered" },
+      { status: "completed", fulfillment: "delivered" },
+    ]) {
+      await page.getByLabel("Order Status").selectOption(step.status);
+      await page.getByLabel("Fulfillment").selectOption(step.fulfillment);
+      await page.getByRole("button", { name: "Save order changes" }).click();
+      await expect(page.getByText("Order updated and audit logged.")).toBeVisible();
+    }
   });
 
   test("3. Track that order as a guest (minimized response without street address or email)", async ({
@@ -223,6 +262,45 @@ test.describe.serial("Core storefront, admin, guest tracking & Phase 1 security 
       await expect(guestPage.getByText("delivered", { exact: true })).toBeVisible();
     } finally {
       await guestContext.close();
+    }
+  });
+
+  test("4. Checkout quote auto-updates when adding a second hoodie from the bag drawer (Task 2.5)", async ({
+    browser,
+  }, testInfo) => {
+    const isMobile = testInfo.project.name === "mobile";
+    const ctx = await browser.newContext({
+      viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      isMobile,
+      hasTouch: isMobile,
+    });
+    const page = await ctx.newPage();
+
+    try {
+      await page.goto("/products/chocolate-hoodie");
+      await page.getByRole("button", { name: "L", exact: true }).click();
+      await page.getByRole("button", { name: /Add to Bag/i }).click();
+      await expect(page.getByRole("button", { name: /Added to Bag/i })).toBeVisible();
+
+      await page.goto("/checkout");
+      await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
+
+      // Choose Outside Dhaka: ৳1,700 + ৳150 = ৳1,850
+      await page.getByRole("radio", { name: /Outside Dhaka/i }).check();
+      await expect(page.getByRole("button", { name: /Place Order · ৳1,850/ })).toBeVisible();
+
+      // Open Bag drawer and increment quantity to 2 hoodies -> ৳3,400 + ৳150 = ৳3,550
+      await page.getByRole("button", { name: /Open shopping bag/i }).click();
+      const bagDialog = page.getByRole("dialog", { name: /Shopping bag/i });
+      await expect(bagDialog).toBeVisible();
+      await bagDialog.getByRole("button", { name: /Increase quantity/i }).click();
+      await expect(bagDialog.getByText("৳3,400").first()).toBeVisible();
+      await bagDialog.getByRole("button", { name: /Close shopping bag/i }).click();
+
+      // Submit button MUST reflect the fresh server total ৳3,550
+      await expect(page.getByRole("button", { name: /Place Order · ৳3,550/ })).toBeVisible();
+    } finally {
+      await ctx.close();
     }
   });
 });

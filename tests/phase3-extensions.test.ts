@@ -19,7 +19,7 @@ import {
   revokeApiKey,
   verifyOutboundWebhookSignature,
 } from "@/lib/domain/integrations-service";
-import { placeOrder } from "@/lib/domain/orders-service";
+import { placeOrder, updateOrderAdmin } from "@/lib/domain/orders-service";
 import {
   createCoupon,
   getUserLoyaltyBalance,
@@ -146,16 +146,27 @@ describe("Phase 3 (P2) API Keys, Signed Webhooks, Courier Adapters, Feature Flag
       }),
     ).rejects.toThrow(/credentials are not configured/i);
 
-    // Auto / Sandbox mode clearly labels sandbox simulation
-    const dispatched = await dispatchCourierShipment({
+    // Non-production Sandbox mode returns a safe preview without mutating order or messaging buyer
+    const preview = await dispatchCourierShipment({
       orderId: placed.order.id,
       provider: "steadfast",
       mode: "sandbox",
       actor: { id: owner.id, email: owner.email, role: owner.role },
     });
-    expect(dispatched.dispatchMode).toBe("sandbox");
-    expect(dispatched.shipment.trackingNumber).toMatch(/^SF-SBX-/);
-    expect(dispatched.shipment.note).toContain("SANDBOX SIMULATION");
+    expect(preview.simulated).toBe(true);
+    expect(preview.dispatchMode).toBe("sandbox");
+    expect(preview.shipment).toBeNull();
+
+    // Manual dispatch with real tracking number creates a shipment
+    const dispatched = await dispatchCourierShipment({
+      orderId: placed.order.id,
+      provider: "manual",
+      customCourierName: "Local Rider",
+      manualTrackingNumber: "LR-998877",
+      actor: { id: owner.id, email: owner.email, role: owner.role },
+    });
+    expect(dispatched.simulated).toBe(false);
+    expect(dispatched.shipment?.trackingNumber).toBe("LR-998877");
   });
 
   it("stacks Coupon -> Loyalty Points -> Gift Card deterministically and deducts gift card balance atomically", () => {
@@ -170,8 +181,8 @@ describe("Phase 3 (P2) API Keys, Signed Webhooks, Courier Adapters, Feature Flag
     const choc = listPublishedProducts().find((p) => p.slug === "chocolate-hoodie")!;
     const v = choc.variants[0];
 
-    // Order 1 earns loyalty points: ৳1,700 -> 17 points (1 pt per ৳100)
-    placeOrder({
+    // Order 1 earns 17 pending loyalty points once delivered and paid (Task 2.2)
+    const o1 = placeOrder({
       items: [{ variantId: v.id, quantity: 1 }],
       customerName: member.fullName,
       customerEmail: member.email,
@@ -187,6 +198,16 @@ describe("Phase 3 (P2) API Keys, Signed Webhooks, Courier Adapters, Feature Flag
       },
       paymentMethodCode: "cod",
       userId: member.id,
+    });
+    expect(getUserLoyaltyBalance(member.id).balance).toBe(0);
+    const ownerActor = { id: owner.id, email: owner.email, role: owner.role };
+    updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "packing", actor: ownerActor });
+    updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
+    updateOrderAdmin({
+      orderId: o1.order.id,
+      fulfillmentStatus: "delivered",
+      paymentStatus: "paid",
+      actor: ownerActor,
     });
     expect(getUserLoyaltyBalance(member.id).balance).toBe(17);
 

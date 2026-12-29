@@ -28,7 +28,7 @@ import {
   releaseExpiredReservations,
   reserveStockForSession,
 } from "@/lib/domain/inventory";
-import { placeOrder, quoteCheckout } from "@/lib/domain/orders-service";
+import { placeOrder, quoteCheckout, updateOrderAdmin } from "@/lib/domain/orders-service";
 import { createCoupon } from "@/lib/domain/promotions-service";
 import {
   buildAnalyticsReport,
@@ -232,7 +232,18 @@ describe("Phase 2 (P1) Business Operations", () => {
       userId: buyer.id,
     });
 
-    // Customer requests return on Order 1 for 1 unit -> Admin approves & refunds ৳1,700 with restock
+    // Deliver Order 1 before customer requests a return (Task 2.4 requires delivery first)
+    const ownerActor = { id: owner.id, email: owner.email, role: owner.role };
+    updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "packing", actor: ownerActor });
+    updateOrderAdmin({ orderId: o1.order.id, fulfillmentStatus: "shipped", actor: ownerActor });
+    updateOrderAdmin({
+      orderId: o1.order.id,
+      fulfillmentStatus: "delivered",
+      paymentStatus: "paid",
+      actor: ownerActor,
+    });
+
+    // Customer requests return on Order 1 for 1 unit -> Admin approves -> receives -> refunds ৳1,700 with restock
     const ret = createReturnRequest({
       orderId: o1.order.id,
       userId: buyer.id,
@@ -244,11 +255,22 @@ describe("Phase 2 (P1) Business Operations", () => {
 
     updateReturnRequestAdmin({
       returnId: ret.id,
+      status: "approved",
+      actor: ownerActor,
+    });
+    updateReturnRequestAdmin({
+      returnId: ret.id,
+      status: "received",
+      restockItems: true,
+      actor: ownerActor,
+    });
+    updateReturnRequestAdmin({
+      returnId: ret.id,
       status: "refunded",
       resolutionNote: "1 hoodie received back in mint condition",
       issueRefundMinor: 170000,
       restockItems: true,
-      actor: { id: owner.id, email: owner.email, role: owner.role },
+      actor: ownerActor,
     });
 
     // Verify stock: start - 2 - 1 + 1 = start - 2

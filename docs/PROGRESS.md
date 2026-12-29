@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-1-security` (branched from `phase-0-foundation`)
+Branch: `phase-2-commerce-integrity` (branched from `phase-1-security`)
 Last updated: 2026-12-29
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -47,9 +47,29 @@ Last updated: 2026-12-29
 - **1.14** Added global security headers (`Content-Security-Policy-Report-Only`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`, conditional HSTS) and `Cache-Control: no-store` on `/admin`, `/account`, `/api/admin`, `/api/account`, `/api/auth` in `next.config.ts`; enforced production TOTP requirement for `owner` and `admin` roles with in-app setup gate.
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `32/32` Vitest tests across `5` files, `56/56` built routes); `npm run test:e2e` passed (`6/6` mobile + desktop flows including security headers, zero CSP violations, runtime upload + `/media` + `/_next/image` + traversal 404, old default 401, and minimized guest tracking).
 
+### Phase 2 — Money, Stock and Order Rules (`phase-2-commerce-integrity`)
+- **Pre-migration DB backup:** `backups/drip4-2026-12-29T09-47-34-729Z.db`; additive migration `db/migrations/0003_messy_xorn.sql` (`orders.gift_card_refunded_minor`, `loyalty_points_pending`, `loyalty_points_awarded_at`, `benefits_reversed_at`, `delivered_at`, `exchange_of_order_id`, unique `(payment_method_code, payment_reference)` index; `refunds.cash_amount_minor/gift_card_amount_minor/gift_card_code`; `return_requests.restocked_at/exchange_order_id`; `shipments.needs_checking`; data migration stripping `৳...` price tags from `products.details_json`).
+- **2.1** Added idempotent `reverseOrderBenefitsWithinTx()` (`lib/domain/order-benefits.ts`) restoring un-refunded gift card money, coupon redemption/usageCount, redeemed points, and awarded points on cancel, full refund, failed payment, and expired unpaid online orders.
+- **2.2** Delayed loyalty point awarding (`maybeAwardOrderLoyaltyPointsWithinTx()`) until an order is both delivered/completed and paid; displayed pending earned points message on checkout receipt.
+- **2.3** Upgraded `recordOrderRefund()` to split/refund both cash and gift-card tenders across cash-only, gift-card-only, and mixed orders while restoring gift card balances atomically.
+- **2.4** Enforced full return & exchange workflow (`requested → approved → received → refunded | exchanged | rejected`): requires delivered order, strict return window counted from `deliveredAt`, immediate idempotent restock on `received` even with ৳0 refund, ৳0 linked exchange replacement order deducting replacement size stock, and item/qty/size picker in `components/account-client.tsx` + `components/admin/returns-panel.tsx`.
+- **2.5** Tied checkout quotes in `components/checkout-client.tsx` to a deterministic bag+zone+codes signature with automatic re-quoting, submit locking while stale, and server-side HTTP 409 `TOTAL_MISMATCH` guard via `expectedTotalMinor` in `POST /api/checkout`.
+- **2.6** Implemented strict order workflow state machine (`lib/domain/order-state.ts`) enforcing every transition rule from Section 6 Task 2.6, owner/admin-only re-open with atomic stock re-deduction, and immutable terminal `refunded` state.
+- **2.7** Restored stock and reversed benefits on failed online payment webhooks (`lib/adapters/payments/index.ts`) and added `cancelExpiredUnpaidOrders()` using configurable `unpaid_order_expiry_minutes` (default 30).
+- **2.8** Hardened courier dispatch (`lib/adapters/couriers/index.ts`): blocked sandbox in production, made non-prod sandbox return non-mutating previews without messaging buyers, blocked shipping cancelled or unverified prepaid orders, enforced single active parcel per order, and flagged missing live tracking numbers as `"Needs checking"` (`needsChecking: true`).
+- **2.9** Normalized payment TrxIDs (trimmed, whitespace stripped, uppercased) and enforced per-provider uniqueness with `"This TrxID was already used."`.
+- **2.10** Upgraded `generateOrderNumber()` to 6 look-alike-free characters (`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`) with Dhaka calendar dates and up to 5 collision retries.
+- **2.11** Added `Asia/Dhaka` date helpers (`lib/domain/dates.ts`) and applied them across order numbers, analytics reports, admin overview charts, sale schedules, and coupon dates.
+- **2.12** Added authoritative `isOnSale` and `compareAtPriceMinor` via `resolveProductPricing()` so crossed-out sale prices appear only while a sale is actively running.
+- **2.13** Stripped hardcoded price tags from `lib/catalog.ts`, `hydrateProducts()`, and existing DB rows via `0003_messy_xorn.sql`.
+- **2.14** Preserved existing shipping zone `areasJson` and `instructions` when omitted on `PATCH /api/admin/settings` and exposed both fields in `components/admin/settings-panel.tsx`.
+- **2.15** Changed product deletion to archive by default (`status = "archived"`, `showOnRail = false`, preserving history) and allowed permanent deletion only for never-ordered drafts.
+- **2.16** Fixed first-order coupon check to ignore cancelled/failed orders, switched `GET /api/cart` to lazy reads + `cleanupStaleGuestCarts()`, replaced `statusToneFor()` with an exact-match map, and split `listPublishedFooterPages()` from `listAllPublishedCmsPages()` (used by `app/sitemap.ts`).
+- **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `47/47` Vitest tests across `6` files, production build green); `npm run test:e2e` passed (`8/8` mobile + desktop flows including Task 2.5 live quote update from ৳1,850 to ৳3,550, strict 4-step order transitions, and Task 2.14 settings preservation).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 2 — Money, Stock and Order Rules** (tasks 2.1–2.16).
+- **Phase 3 — Checkout, Payment and Delivery for Bangladesh** (tasks 3.1–3.10).
