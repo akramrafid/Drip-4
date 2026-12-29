@@ -47,6 +47,7 @@ interface OrderDetail extends OrderListItem {
   discountMinor: number;
   loyaltyDiscountMinor?: number;
   giftCardMinor?: number;
+  giftCardRefundedMinor?: number;
   refundedMinor?: number;
   shippingMinor: number;
   taxMinor: number;
@@ -572,10 +573,17 @@ export function AdminOrdersPanel({
                           const data = await res.json();
                           if (!res.ok) {
                             setNotice(data.error || "Courier dispatch failed.");
+                          } else if (data.simulated) {
+                            setNotice(
+                              data.preview?.note ||
+                                "Sandbox preview only — order status was not changed.",
+                            );
                           } else {
                             setSelected(data.order);
                             setNotice(
-                              `Dispatched (${data.dispatchMode}) — Tracking: ${data.shipment.trackingNumber}`,
+                              data.needsChecking
+                                ? `Parcel submitted (${data.dispatchMode}) — Tracking needs checking.`
+                                : `Dispatched (${data.dispatchMode}) — Tracking: ${data.shipment?.trackingNumber}`,
                             );
                             await loadOrders();
                           }
@@ -597,8 +605,14 @@ export function AdminOrdersPanel({
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-medium">Partial / Full Refund Ledger</h3>
                     <span className="tabular-nums text-muted-foreground">
-                      Refunded: {formatMoneyMinor(selected.refundedMinor ?? 0)} /{" "}
-                      {formatMoneyMinor(selected.totalMinor)}
+                      Refunded:{" "}
+                      {formatMoneyMinor(
+                        (selected.refundedMinor ?? 0) + (selected.giftCardRefundedMinor ?? 0),
+                      )}{" "}
+                      /{" "}
+                      {formatMoneyMinor(
+                        selected.totalMinor + (selected.giftCardMinor ?? 0),
+                      )}
                     </span>
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-3">

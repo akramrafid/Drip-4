@@ -24,13 +24,16 @@ interface AdminReturnRow {
   id: string;
   orderId: string;
   orderNumber: string;
+  exchangeOrderNumber?: string | null;
   customerName: string;
   customerEmail: string;
   type: "return" | "exchange";
   status: ReturnStatus;
   reason: string;
+  items?: { orderItemId: string; quantity: number; exchangeSize?: string }[];
   resolutionNote: string | null;
   refundAmountMinor: number;
+  restockedAt?: string | null;
   orderTotalMinor: number;
   orderRefundedMinor: number;
   createdAt: string;
@@ -154,6 +157,11 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                   <td className="px-4 py-3 text-muted-foreground">{r.customerName}</td>
                   <td className="px-4 py-3">
                     <span className="font-medium capitalize">{r.type}:</span> {r.reason}
+                    {r.exchangeOrderNumber && (
+                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        Replacement order: {r.exchangeOrderNumber}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 tabular-nums">
                     {formatMoneyMinor(r.refundAmountMinor)}
@@ -200,7 +208,18 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
             Customer reason: <span className="text-foreground">{selected.reason}</span> · Remaining
             refundable:{" "}
             {formatMoneyMinor(Math.max(0, selected.orderTotalMinor - selected.orderRefundedMinor))}
+            {selected.restockedAt ? " · Already restocked" : ""}
           </p>
+          {selected.items && selected.items.length > 0 && (
+            <ul className="rounded-lg border border-border/70 bg-muted/30 p-3 text-xs">
+              {selected.items.map((it, idx) => (
+                <li key={`${it.orderItemId}-${idx}`}>
+                  Item #{idx + 1}: qty {it.quantity}
+                  {it.exchangeSize ? ` → replacement size ${it.exchangeSize}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Next Status
@@ -237,7 +256,7 @@ export function AdminReturnsPanel({ canRefund }: { canRefund: boolean }) {
                 onChange={(e) => setRestockItems(e.target.checked)}
                 className="accent-foreground"
               />
-              Restore stock when refunding
+              Restore returned item stock (when received in good condition)
             </label>
           </div>
           <textarea
