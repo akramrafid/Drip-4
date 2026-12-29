@@ -90,9 +90,9 @@ export function CartPageClient({
 
           <ul className="divide-y divide-border/80 rounded-2xl border border-border px-5">
             {cart.items.map((line) => {
-              const prod = products.find((p) => p.slug === line.slug);
-              const sizeChoices =
-                prod?.variants.filter((v) => v.inStock || v.id === line.variantId) ?? [];
+              const sizeChoices = (line.availableSizes ?? []).filter(
+                (v) => v.inStock || v.variantId === line.variantId,
+              );
 
               return (
                 <li key={line.itemId} className="flex gap-4 py-5">
@@ -130,7 +130,7 @@ export function CartPageClient({
                                 className="rounded-lg border border-border bg-background px-2 py-0.5 text-xs text-foreground"
                               >
                                 {sizeChoices.map((v) => (
-                                  <option key={v.id} value={v.id}>
+                                  <option key={v.variantId} value={v.variantId}>
                                     {v.size}
                                   </option>
                                 ))}

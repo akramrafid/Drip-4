@@ -12,6 +12,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const categorySchema = z.object({
   name: z.string().min(2).max(60),
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     const created = db.select().from(categories).where(eq(categories.id, id)).get();
     return NextResponse.json({ category: created }, { status: 201 });
   } catch (err) {

@@ -3,23 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
+import { buildCmsPageMetadata } from "@/lib/seo/metadata";
 import {
-  getPublishedCmsPageBySlug,
-} from "@/lib/domain/cms-service";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+  getCachedCmsPageBySlug,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
 
 export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await props.params;
-  const page = getPublishedCmsPageBySlug(slug);
-  if (!page) return { title: "Page Not Found — DRIP 4" };
-  return {
-    title: page.seoTitle || `${page.title} — DRIP 4`,
-    description: page.seoDescription || page.excerpt || undefined,
-  };
+  const page = await getCachedCmsPageBySlug(slug);
+  if (!page) return { title: "Page Not Found | DRIP 4" };
+  return buildCmsPageMetadata(page);
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
@@ -73,16 +70,20 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return tokens;
 }
 
-function SafeMarkdownArticle({ content }: { content: string }) {
+function SafeMarkdownArticle({ title, content }: { title: string; content: string }) {
   const lines = content.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: string[] = [];
   let key = 0;
+  let hasH1 = false;
 
   const flushList = () => {
     if (listItems.length === 0) return;
     blocks.push(
-      <ul key={key++} className="my-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+      <ul
+        key={key++}
+        className="my-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground"
+      >
         {listItems.map((item, idx) => (
           <li key={idx}>{renderInlineMarkdown(item)}</li>
         ))}
@@ -103,11 +104,23 @@ function SafeMarkdownArticle({ content }: { content: string }) {
     }
     flushList();
     if (line.startsWith("# ")) {
-      blocks.push(
-        <h1 key={key++} className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
-          {renderInlineMarkdown(line.slice(2))}
-        </h1>,
-      );
+      if (!hasH1) {
+        hasH1 = true;
+        blocks.push(
+          <h1
+            key={key++}
+            className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl"
+          >
+            {renderInlineMarkdown(line.slice(2))}
+          </h1>,
+        );
+      } else {
+        blocks.push(
+          <h2 key={key++} className="mt-8 text-lg font-medium tracking-tight text-foreground">
+            {renderInlineMarkdown(line.slice(2))}
+          </h2>,
+        );
+      }
     } else if (line.startsWith("## ")) {
       blocks.push(
         <h2 key={key++} className="mt-8 text-lg font-medium tracking-tight text-foreground">
@@ -130,20 +143,28 @@ function SafeMarkdownArticle({ content }: { content: string }) {
   }
   flushList();
 
-  return <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">{blocks}</article>;
+  return (
+    <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">
+      {!hasH1 && (
+        <h1 className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
+          {title}
+        </h1>
+      )}
+      {blocks}
+    </article>
+  );
 }
 
 async function CmsPageContent({ params }: { params: Promise<{ slug: string }> }) {
-  await connection();
   const { slug } = await params;
-  const page = getPublishedCmsPageBySlug(slug);
+  const [page, shell] = await Promise.all([
+    getCachedCmsPageBySlug(slug),
+    getCachedStorefrontShellData(),
+  ]);
   if (!page) notFound();
-
-  const shell = getStorefrontShellData();
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}
@@ -153,7 +174,7 @@ async function CmsPageContent({ params }: { params: Promise<{ slug: string }> })
       footerPages={shell.footerPages}
       themePreset={shell.settings.theme_preset}
     >
-      <SafeMarkdownArticle content={page.contentMarkdown} />
+      <SafeMarkdownArticle title={page.title} content={page.contentMarkdown} />
     </StoreShell>
   );
 }

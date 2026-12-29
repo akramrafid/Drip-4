@@ -1,20 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+import {
+  getCachedFeaturedProducts,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
+
+export const metadata: Metadata = {
+  title: "Page Not Found",
+  description: "The page you are looking for could not be found.",
+  robots: { index: false, follow: false },
+};
 
 async function NotFoundContent() {
-  await connection();
-  const shell = getStorefrontShellData();
-  const featured = [
-    ...shell.products.filter((p) => p.featured),
-    ...shell.products.filter((p) => !p.featured),
-  ].slice(0, 4);
+  const [shell, featured] = await Promise.all([
+    getCachedStorefrontShellData(),
+    getCachedFeaturedProducts(4),
+  ]);
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}

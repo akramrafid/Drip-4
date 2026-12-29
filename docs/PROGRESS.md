@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-4-storefront` (branched from `phase-3-bangladesh-checkout`)
+Branch: `phase-5-seo` (branched from `phase-4-storefront`)
 Last updated: 2026-12-29
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -90,9 +90,19 @@ Last updated: 2026-12-29
 - **4E (Account, Tracking, Size Guide & Error Pages — Layouts 7–9):** Added guest 1-tap order cancellation before packing (`POST /api/orders/[orderNumber]/cancel`) and signed-in cancellation (`POST /api/account/orders/[id]/cancel`), 5-step progress bar on `/orders/track`, `/size-guide` (`app/size-guide/page.tsx`), `app/not-found.tsx`, `app/error.tsx`, and `app/loading.tsx`.
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `60/60` Vitest tests across `8` files, `63/63` built routes); `npm run test:e2e` passed (`12/12` mobile + desktop flows including zero mobile horizontal overflow, D7 unselected sizes, `/pages/faq` -> menu -> `/shop/hoodies`, `/size-guide`, `/cart`, and guest self-cancel).
 
+### Phase 5 — Technical SEO (`phase-5-seo`)
+- **Pre-migration DB backup:** `backups/drip4-2026-12-29T10-55-32-946Z.db`; additive migration `db/migrations/0006_lonely_scarlet_spider.sql` (`redirects` table + unique `from_path` index); hardened `db/index.ts` with an atomic cross-process migration lock so parallel Next.js build workers never race on SQLite migrations.
+- **5.1 (True 404s & Redirects):** Built `lib/domain/redirects-service.ts` with automatic 308 redirect creation and chain collapsing on product & CMS page slug changes; expanded `proxy.ts` to return true HTTP 404 for unknown `/shop/*`, `/products/*`, `/pages/*`, and `/orders/*`, HTTP 308 for `/shop?category=...` -> `/shop/[slug]` (or `/shop`), and DB `redirects` lookups.
+- **5.2 & 5.3 (Metadata, Canonicals, OG & Index Rules):** Set `metadataBase`, `%s | DRIP 4` title template, and default Open Graph tags in `app/layout.tsx`; built `lib/seo/metadata.ts` implementing SEO 2 titles/descriptions (with live DB `{price}`/`{minPrice}` substitution) and SEO 3 canonicals (self-canonical on `?page=2+`, clean category canonical without `noindex` on filtered/sorted `/shop`, `noindex` with no canonical on `/cart`, `/checkout`, `/account`, `/orders/*`, `/admin`); updated `app/robots.ts` to disallow only `/admin` and `/api/`.
+- **5.4 (Sitemap):** Upgraded `app/sitemap.ts` to include `/`, `/shop`, visible `/shop/[category]`, `/size-guide`, published `/products/[slug]`, and published `/pages/[slug]` with real `lastModified` dates from `updatedAt`, removing `/orders/track`.
+- **5.5 (Structured Data):** Built `lib/seo/structured-data.ts` emitting `OnlineStore` + `WebSite` on `/`, `CollectionPage` + `ItemList` + `BreadcrumbList` on `/shop` and `/shop/[category]`, and `ProductGroup` (with one `Product` per size, SKU, BDT price, live availability, shipping & return policy) + `BreadcrumbList` on `/products/[slug]`.
+- **5.6 (Zero `new Date()` Prerender Errors):** Created `lib/storefront/cached-catalog.ts` (`"use cache"`, `cacheTag("catalog")`, `cacheLife("minutes")`) and `lib/storefront/cache-invalidate.ts` (`revalidateTag("catalog", { expire: 0 })`) wired across all admin product/category/inventory/review/settings/CMS and checkout save routes; eliminated all Next.js 16 `blocking-prerender-current-time` server errors.
+- **5.7 (Slim Page Payloads):** Removed the full `products` array from `getStorefrontShellData()`, `StoreShell`, `SiteHeader`, and `ProductDetailClient`; filtered `productMedia` & `productVariants` by `inArray(productId)` in `hydrateProducts()`; attached `availableSizes` directly onto `HydratedCartLine`; switched header search to debounced `GET /api/products?q=...&compact=1&limit=8`; capped Home rail at 12 `showOnRail` items.
+- **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `65/65` Vitest tests across `9` files, `63/63` routes built); `npm run test:e2e` passed (`14/14` mobile + desktop flows including Flow 7 verifying HTTP 404/308 codes, robots, full sitemap crawl for 200/unique title/unique desc/1 H1/canonical/indexability, noindex pages, `ProductGroup` JSON-LD parity, and zero `new Date()` server warnings).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **Phase 5 — Technical SEO** (`phase-5-seo`: tasks 5.1–5.7, SEO 1–7, Appendix A.1 & A.3).
+- **Phase 6 — Photos, Words & Content** (`phase-6-content`: tasks 6.1–6.8, Copy 1–8, safe Markdown upgrade, Blog `/blog` + `/blog/[slug]` + Admin Blog CMS).

@@ -20,6 +20,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const patchSettingsSchema = z.object({
   store: storeSettingsPatchSchema.optional(),
@@ -268,6 +269,7 @@ export async function PATCH(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleApiError(err);

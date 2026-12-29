@@ -15,7 +15,7 @@ import {
 import { getStorefrontShellData } from "@/lib/storefront/shell-data";
 
 export const metadata: Metadata = {
-  title: "Order Confirmation — DRIP 4",
+  title: "Order Confirmation",
   description: "Private order confirmation and receipt.",
   robots: { index: false, follow: false },
 };
@@ -61,7 +61,6 @@ async function OrderConfirmationContent({
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}

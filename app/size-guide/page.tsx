@@ -1,16 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { connection } from "next/server";
-import { getDb } from "@/db";
-import { sizeCharts } from "@/db/schema";
 import { StoreShell } from "@/components/store-shell";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+import { DEFAULT_OG_IMAGE, formatTitleObject, toAbsoluteMediaUrl } from "@/lib/seo/metadata";
+import {
+  getCachedSizeCharts,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
+
+const SIZE_GUIDE_TITLE = "Size Guide for Hoodies, Tees & Sweaters | DRIP 4";
+const SIZE_GUIDE_DESC =
+  "Find your DRIP 4 size. Measure a hoodie or tee you already own and compare it with our S, M, L and XL charts.";
 
 export const metadata: Metadata = {
-  title: "Size Guide for Hoodies, Tees & Sweaters | DRIP 4",
-  description:
-    "Find your DRIP 4 size. Measure a hoodie or tee you already own and compare it with our S, M, L and XL charts.",
+  title: formatTitleObject(SIZE_GUIDE_TITLE),
+  description: SIZE_GUIDE_DESC,
+  alternates: { canonical: "/size-guide" },
+  openGraph: {
+    title: SIZE_GUIDE_TITLE,
+    description: SIZE_GUIDE_DESC,
+    url: "/size-guide",
+    type: "website",
+    images: [{ url: toAbsoluteMediaUrl(DEFAULT_OG_IMAGE) }],
+  },
 };
 
 interface SizeRow {
@@ -22,14 +34,13 @@ interface SizeRow {
 }
 
 async function SizeGuideContent() {
-  await connection();
-  const shell = getStorefrontShellData();
-  const db = getDb();
-  const charts = db.select().from(sizeCharts).all();
+  const [shell, charts] = await Promise.all([
+    getCachedStorefrontShellData(),
+    getCachedSizeCharts(),
+  ]);
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}

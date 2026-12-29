@@ -1,23 +1,26 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { CartPageClient } from "@/components/cart-page-client";
 import { StoreShell } from "@/components/store-shell";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+import {
+  getCachedFeaturedProducts,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
 
 export const metadata: Metadata = {
-  title: "Your Bag | DRIP 4",
+  title: "Your Bag",
   description: "Review your selected DRIP 4 pieces before checkout.",
   robots: { index: false, follow: false },
 };
 
 async function CartContent() {
-  await connection();
-  const shell = getStorefrontShellData();
+  const [shell, recommended] = await Promise.all([
+    getCachedStorefrontShellData(),
+    getCachedFeaturedProducts(4),
+  ]);
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}
@@ -28,7 +31,7 @@ async function CartContent() {
       themePreset={shell.settings.theme_preset}
     >
       <CartPageClient
-        products={shell.products}
+        products={recommended}
         deliverySummary={shell.deliverySummary}
         contact={shell.contact}
       />

@@ -1,25 +1,59 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { StoreShell } from "@/components/store-shell";
 import { ShopClient } from "@/components/shop-client";
-import { getVisibleCategoryBySlug } from "@/lib/domain/catalog-service";
 import { formatMoneyMinor } from "@/lib/domain/money";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+import { serializeJsonLd } from "@/lib/seo/json-ld";
+import { buildCategoryMetadata } from "@/lib/seo/metadata";
+import { buildCategoryJsonLd } from "@/lib/seo/structured-data";
+import {
+  getCachedCategoryBySlug,
+  getCachedMinPublishedPriceMinor,
+  getCachedProductsByCategoryId,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
 
 const PAGE_SIZE = 24;
 
+type CategorySearchParams = {
+  page?: string;
+  size?: string;
+  color?: string;
+  sort?: string;
+  q?: string;
+  inStock?: string;
+  minPrice?: string;
+  maxPrice?: string;
+};
+
 export async function generateMetadata(props: {
   params: Promise<{ category: string }>;
+  searchParams: Promise<CategorySearchParams>;
 }): Promise<Metadata> {
-  const { category: slug } = await props.params;
-  const cat = getVisibleCategoryBySlug(slug);
+  const [{ category: slug }, search] = await Promise.all([props.params, props.searchParams]);
+  const cat = await getCachedCategoryBySlug(slug);
   if (!cat) return { title: "Collection Not Found | DRIP 4" };
-  return {
-    title: cat.seoTitle || `${cat.name} in Bangladesh | DRIP 4`,
-    description: cat.seoDescription || cat.intro || cat.description || undefined,
-  };
+
+  const minPriceMinor = await getCachedMinPublishedPriceMinor(cat.id);
+  const page = Math.max(1, Number.parseInt(search.page || "1", 10) || 1);
+  const hasFiltersOrSort = Boolean(
+    search.size ||
+      search.color ||
+      search.sort ||
+      search.q ||
+      search.inStock ||
+      search.minPrice ||
+      search.maxPrice,
+  );
+
+  return buildCategoryMetadata({
+    category: cat,
+    minPriceMinor,
+    previewImage: cat.imageUrl,
+    page,
+    hasFiltersOrSort,
+  });
 }
 
 async function CategoryContent({
@@ -27,20 +61,26 @@ async function CategoryContent({
   searchParams,
 }: {
   params: Promise<{ category: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<CategorySearchParams>;
 }) {
-  await connection();
-  const { category: slug } = await params;
-  const query = await searchParams;
-  const cat = getVisibleCategoryBySlug(slug);
+  const [{ category: slug }, query] = await Promise.all([params, searchParams]);
+  const cat = await getCachedCategoryBySlug(slug);
   if (!cat) notFound();
 
-  const shell = getStorefrontShellData();
-  const matching = shell.products.filter((p) => p.categorySlug === cat.slug);
+  const [shell, matching] = await Promise.all([
+    getCachedStorefrontShellData(),
+    getCachedProductsByCategoryId(cat.id),
+  ]);
+
   const requestedPage = Math.max(1, Number.parseInt(query.page || "1", 10) || 1);
   const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
   const pageItems = matching.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const intro =
+    cat.intro ||
+    cat.description ||
+    `Shop ${cat.name} from DRIP 4 in sizes S to XL, with cash on delivery across Bangladesh.`;
 
   const defaultFaqs =
     cat.faq.length > 0
@@ -48,7 +88,8 @@ async function CategoryContent({
       : [
           {
             question: `What sizes are available in ${cat.name}?`,
-            answer: "All styles carry sizes S, M, L, and XL. Check the live size pills on each piece.",
+            answer:
+              "All styles carry sizes S, M, L, and XL. Check the live size pills on each piece.",
           },
           {
             question: `How much is delivery for ${cat.name}?`,
@@ -60,9 +101,20 @@ async function CategoryContent({
           },
         ];
 
+  const jsonLd = buildCategoryJsonLd({
+    name: cat.name,
+    description: intro,
+    path: currentPage > 1 ? `/shop/${cat.slug}?page=${currentPage}` : `/shop/${cat.slug}`,
+    products: pageItems,
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Shop all", path: "/shop" },
+      { name: cat.name, path: `/shop/${cat.slug}` },
+    ],
+  });
+
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       activeCategory={cat.slug}
       announcementBar={shell.settings.announcement_bar}
@@ -73,16 +125,16 @@ async function CategoryContent({
       footerPages={shell.footerPages}
       themePreset={shell.settings.theme_preset}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
       <ShopClient
         products={pageItems}
         categories={shell.categories}
         activeCategorySlug={cat.slug}
         heading={cat.name}
-        intro={
-          cat.intro ||
-          cat.description ||
-          `Shop ${cat.name} from DRIP 4 in sizes S to XL, with cash on delivery across Bangladesh.`
-        }
+        intro={intro}
         buyingGuide={cat.body}
         faqs={defaultFaqs}
         currentPage={currentPage}
@@ -96,7 +148,7 @@ async function CategoryContent({
 
 export default function CategoryPage(props: {
   params: Promise<{ category: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<CategorySearchParams>;
 }) {
   return (
     <Suspense

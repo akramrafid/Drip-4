@@ -935,3 +935,15 @@ export const stockAlerts = sqliteTable(
   },
   (table) => [index("stock_alerts_variant_idx").on(table.variantId)],
 );
+
+export const redirects = sqliteTable(
+  "redirects",
+  {
+    id: text("id").primaryKey(),
+    fromPath: text("from_path").notNull(),
+    toPath: text("to_path").notNull(),
+    statusCode: integer("status_code").notNull().default(308),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("redirects_from_path_unique").on(table.fromPath)],
+);

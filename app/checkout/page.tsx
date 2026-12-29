@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import { CheckoutClient } from "@/components/checkout-client";
 import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+
+export const metadata: Metadata = {
+  title: "Checkout",
+  description: "Complete your DRIP 4 order with Cash on Delivery or online payment in Bangladesh.",
+  robots: { index: false, follow: false },
+};
 
 async function CheckoutContent() {
   await connection();
@@ -10,7 +17,6 @@ async function CheckoutContent() {
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}

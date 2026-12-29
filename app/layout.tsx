@@ -2,12 +2,23 @@ import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "@fontsource-variable/noto-sans-bengali";
+import { DEFAULT_OG_IMAGE, getMetadataBase, toAbsoluteMediaUrl } from "@/lib/seo/metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DRIP 4 — Interactive Clothing Rail",
+  metadataBase: getMetadataBase(),
+  title: {
+    default: "DRIP 4 | Streetwear Hoodies & Full Sleeves in Bangladesh",
+    template: "%s | DRIP 4",
+  },
   description:
-    "Explore the DRIP 4 collection on an interactive clothing rail with 3D garment views and lookbook photography.",
+    "Shop DRIP 4 hoodies, full sleeves and knit sweaters from Dhaka. Cash on delivery, with home delivery across Bangladesh.",
+  openGraph: {
+    type: "website",
+    siteName: "DRIP 4",
+    locale: "en_BD",
+    images: [{ url: toAbsoluteMediaUrl(DEFAULT_OG_IMAGE) }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

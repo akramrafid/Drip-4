@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import { cartItems, carts, products, productVariants } from "@/db/schema";
 import { ensureSeededOnce } from "./catalog-service";
@@ -20,6 +20,7 @@ export interface HydratedCartLine {
   quantity: number;
   stockQuantity: number;
   allowBackorder: boolean;
+  availableSizes: { variantId: string; size: string; inStock: boolean }[];
 }
 
 export interface HydratedCart {
@@ -212,6 +213,39 @@ export function getHydratedCart(cartId: string): HydratedCart {
     .where(eq(cartItems.cartId, cartId))
     .all();
 
+  const productIds = Array.from(new Set(rows.map((r) => r.productId)));
+  const siblingVariants =
+    productIds.length > 0
+      ? db
+          .select({
+            id: productVariants.id,
+            productId: productVariants.productId,
+            size: productVariants.size,
+            stockQuantity: productVariants.stockQuantity,
+            allowBackorder: productVariants.allowBackorder,
+            isActive: productVariants.isActive,
+          })
+          .from(productVariants)
+          .where(inArray(productVariants.productId, productIds))
+          .orderBy(asc(productVariants.createdAt))
+          .all()
+      : [];
+
+  const sizesByProduct = new Map<
+    string,
+    { variantId: string; size: string; inStock: boolean }[]
+  >();
+  for (const sv of siblingVariants) {
+    if (!sv.isActive) continue;
+    const arr = sizesByProduct.get(sv.productId) ?? [];
+    arr.push({
+      variantId: sv.id,
+      size: sv.size,
+      inStock: sv.stockQuantity > 0 || sv.allowBackorder,
+    });
+    sizesByProduct.set(sv.productId, arr);
+  }
+
   const now = new Date();
   const items: HydratedCartLine[] = [];
   for (const r of rows) {
@@ -241,6 +275,9 @@ export function getHydratedCart(cartId: string): HydratedCart {
       quantity: r.quantity,
       stockQuantity: r.stockQuantity,
       allowBackorder: r.allowBackorder,
+      availableSizes: sizesByProduct.get(r.productId) ?? [
+        { variantId: r.variantId, size: r.size, inStock: true },
+      ],
     });
   }
 

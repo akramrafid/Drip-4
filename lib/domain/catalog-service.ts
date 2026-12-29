@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import {
   categories,
@@ -17,6 +17,7 @@ import { isProductionRuntime } from "@/lib/env";
 import { pickPublicStoreSettings } from "./store-settings";
 import { formatMoneyMinor } from "./money";
 import { getEffectiveVariantPriceMinor, resolveProductPricing } from "./pricing";
+import { recordSlugRedirect } from "./redirects-service";
 
 export interface HydratedVariant {
   id: string;
@@ -78,6 +79,7 @@ export interface HydratedProduct {
   totalStock: number;
   seoTitle: string | null;
   seoDescription: string | null;
+  updatedAt: string;
 }
 
 export interface HydratedCategory {
@@ -132,16 +134,24 @@ export function stripPriceDetails(details: string[]): string[] {
 function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduct[] {
   if (rows.length === 0) return [];
   const db = getDb();
-  const cats = db.select().from(categories).all();
+  const productIds = rows.map((r) => r.id);
+  const categoryIds = Array.from(new Set(rows.map((r) => r.categoryId)));
+  const cats = db
+    .select()
+    .from(categories)
+    .where(inArray(categories.id, categoryIds))
+    .all();
   const catMap = new Map(cats.map((c) => [c.id, c]));
   const allMedia = db
     .select()
     .from(productMedia)
+    .where(inArray(productMedia.productId, productIds))
     .orderBy(asc(productMedia.sortOrder))
     .all();
   const allVariants = db
     .select()
     .from(productVariants)
+    .where(inArray(productVariants.productId, productIds))
     .orderBy(asc(productVariants.createdAt))
     .all();
 
@@ -253,8 +263,214 @@ function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduc
       totalStock,
       seoTitle: p.seoTitle,
       seoDescription: p.seoDescription,
+      updatedAt: p.updatedAt,
     };
   });
+}
+
+export interface CompactSearchProduct {
+  id: string;
+  slug: string;
+  name: string;
+  categorySlug: string;
+  categoryLabel: string;
+  priceFormatted: string;
+  effectivePriceMinor: number;
+  frontImage: string | null;
+  totalStock: number;
+}
+
+export function listCategoryProductCounts(): Map<string, number> {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select({
+      categoryId: products.categoryId,
+      count: sql<number>`count(*)`,
+    })
+    .from(products)
+    .where(eq(products.status, "published"))
+    .groupBy(products.categoryId)
+    .all();
+  const map = new Map<string, number>();
+  for (const r of rows) {
+    map.set(r.categoryId, Number(r.count) || 0);
+  }
+  return map;
+}
+
+export function listRailProducts(limit = 12): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .where(and(eq(products.status, "published"), eq(products.showOnRail, true)))
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .limit(Math.max(1, Math.min(12, limit)))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function listFeaturedProducts(limit = 6): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .where(eq(products.status, "published"))
+    .orderBy(desc(products.featured), asc(products.sortOrder), asc(products.createdAt))
+    .limit(Math.max(1, Math.min(12, limit)))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function listPublishedProductsByCategoryId(categoryId: string): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .where(and(eq(products.status, "published"), eq(products.categoryId, categoryId)))
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function listPublishedProductsByStyleGroup(styleGroup: string): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(products)
+    .where(and(eq(products.status, "published"), eq(products.styleGroup, styleGroup)))
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .all();
+  return hydrateProducts(rows);
+}
+
+export function listRelatedPublishedProducts(
+  excludeProductId: string,
+  categoryId: string,
+  limit = 4,
+): HydratedProduct[] {
+  ensureSeededOnce();
+  const db = getDb();
+  const differentCat = db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.status, "published"),
+        ne(products.id, excludeProductId),
+        ne(products.categoryId, categoryId),
+      ),
+    )
+    .orderBy(desc(products.featured), asc(products.sortOrder))
+    .limit(limit * 2)
+    .all();
+  const sameCat = db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.status, "published"),
+        ne(products.id, excludeProductId),
+        eq(products.categoryId, categoryId),
+      ),
+    )
+    .orderBy(desc(products.featured), asc(products.sortOrder))
+    .limit(limit * 2)
+    .all();
+  const hydrated = hydrateProducts([...differentCat, ...sameCat]);
+  return hydrated.filter((p) => p.totalStock > 0).slice(0, limit);
+}
+
+export function getMinPublishedPriceMinor(categoryId?: string): number | null {
+  ensureSeededOnce();
+  const db = getDb();
+  const rows = db
+    .select({
+      basePriceMinor: products.basePriceMinor,
+      salePriceMinor: products.salePriceMinor,
+      saleStartsAt: products.saleStartsAt,
+      saleEndsAt: products.saleEndsAt,
+    })
+    .from(products)
+    .where(
+      categoryId
+        ? and(eq(products.status, "published"), eq(products.categoryId, categoryId))
+        : eq(products.status, "published"),
+    )
+    .all();
+  if (rows.length === 0) return null;
+  const now = new Date();
+  let min = Infinity;
+  for (const r of rows) {
+    const eff = resolveProductPricing(r, now).effectivePriceMinor;
+    if (eff < min) min = eff;
+  }
+  return Number.isFinite(min) ? min : null;
+}
+
+export function searchPublishedProductsCompact(
+  q: string,
+  limit = 8,
+): CompactSearchProduct[] {
+  const needle = q.trim().toLowerCase();
+  const capped = Math.max(1, Math.min(24, limit));
+  const db = getDb();
+  ensureSeededOnce();
+
+  if (!needle) {
+    const rows = db
+      .select()
+      .from(products)
+      .where(eq(products.status, "published"))
+      .orderBy(desc(products.featured), asc(products.sortOrder), asc(products.createdAt))
+      .limit(capped)
+      .all();
+    return hydrateProducts(rows).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      categorySlug: p.categorySlug,
+      categoryLabel: p.categoryLabel,
+      priceFormatted: p.priceFormatted,
+      effectivePriceMinor: p.effectivePriceMinor,
+      frontImage: p.frontImage,
+      totalStock: p.totalStock,
+    }));
+  }
+
+  const allCats = db.select().from(categories).all();
+  const catMap = new Map(allCats.map((c) => [c.id, c]));
+  const rows = db
+    .select()
+    .from(products)
+    .where(eq(products.status, "published"))
+    .orderBy(asc(products.sortOrder), asc(products.createdAt))
+    .all();
+
+  const matchingRows = rows
+    .filter((p) => {
+      const cat = catMap.get(p.categoryId);
+      const hay = `${p.name} ${p.slug} ${p.shortDescription ?? ""} ${p.description ?? ""} ${p.detailsJson} ${cat?.name ?? ""}`.toLowerCase();
+      return hay.includes(needle);
+    })
+    .slice(0, capped);
+
+  return hydrateProducts(matchingRows).map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    categorySlug: p.categorySlug,
+    categoryLabel: p.categoryLabel,
+    priceFormatted: p.priceFormatted,
+    effectivePriceMinor: p.effectivePriceMinor,
+    frontImage: p.frontImage,
+    totalStock: p.totalStock,
+  }));
 }
 
 export function listPublishedProducts(): HydratedProduct[] {
@@ -531,10 +747,13 @@ export function updateAdminProduct(
       throw new Error("Product not found.");
     }
 
+    const nextSlug =
+      input.slug !== undefined ? slugify(input.slug) || existing.slug : existing.slug;
+
     db.update(products)
       .set({
         name: input.name !== undefined ? input.name.trim() : existing.name,
-        slug: input.slug !== undefined ? slugify(input.slug) || existing.slug : existing.slug,
+        slug: nextSlug,
         categoryId: input.categoryId ?? existing.categoryId,
         shortDescription:
           input.shortDescription !== undefined
@@ -569,6 +788,10 @@ export function updateAdminProduct(
       })
       .where(eq(products.id, id))
       .run();
+
+    if (nextSlug !== existing.slug) {
+      recordSlugRedirect(`/products/${existing.slug}`, `/products/${nextSlug}`);
+    }
 
     if (input.gallery !== undefined) {
       db.delete(productMedia).where(eq(productMedia.productId, id)).run();

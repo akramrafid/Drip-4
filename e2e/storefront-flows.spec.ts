@@ -531,4 +531,108 @@ test.describe.serial("Core storefront, admin, guest tracking & Bangladesh checko
       await ctx.close();
     }
   });
+
+  test("7. Phase 5 Technical SEO: true 404s, 308 redirects, robots, sitemap parity, canonicals, noindex & JSON-LD", async ({
+    request,
+    browser,
+  }, testInfo) => {
+    // Run the full HTTP/DOM SEO crawl once on desktop project so suite stays fast
+    if (testInfo.project.name !== "desktop") return;
+
+    // 5.1: True HTTP 404s for unknown products, categories, and CMS pages
+    for (const badPath of [
+      "/products/does-not-exist",
+      "/pages/nope",
+      "/shop/does-not-exist",
+    ]) {
+      const res = await request.get(badPath);
+      expect(res.status(), `${badPath} must return 404`).toBe(404);
+    }
+
+    // 5.1: True HTTP 308 redirects for old ?category= links
+    const validCatRedir = await request.get("/shop?category=hoodies", { maxRedirects: 0 });
+    expect(validCatRedir.status()).toBe(308);
+    expect(validCatRedir.headers()["location"]).toMatch(/\/shop\/hoodies$/);
+
+    const unknownCatRedir = await request.get("/shop?category=unknown-xyz", { maxRedirects: 0 });
+    expect(unknownCatRedir.status()).toBe(308);
+    expect(unknownCatRedir.headers()["location"]).toMatch(/\/shop$/);
+
+    // 5.3: robots.txt allows utility pages so Google sees noindex, disallows /admin & /api/
+    const robotsTxt = await (await request.get("/robots.txt")).text();
+    expect(robotsTxt).toContain("Disallow: /admin");
+    expect(robotsTxt).toContain("Disallow: /api/");
+    expect(robotsTxt).not.toContain("Disallow: /checkout");
+    expect(robotsTxt).not.toContain("Disallow: /account");
+
+    // 5.4 & 5.2: Crawl every URL in /sitemap.xml -> 200, unique title, unique description, 1 H1, self-canonical, indexable
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).not.toContain("/orders/track");
+    const locMatches = Array.from(sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
+    expect(locMatches.length).toBeGreaterThanOrEqual(10);
+
+    const seenTitles = new Set<string>();
+    const seenDescriptions = new Set<string>();
+
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    try {
+      for (const rawUrl of locMatches) {
+        const pathname = new URL(rawUrl).pathname;
+        const resp = await page.goto(pathname);
+        expect(resp?.status(), `${pathname} must return HTTP 200`).toBe(200);
+
+        const title = (await page.title()).trim();
+        expect(title.length, `${pathname} missing title`).toBeGreaterThan(5);
+        expect(seenTitles.has(title), `Duplicate title "${title}" on ${pathname}`).toBe(false);
+        seenTitles.add(title);
+
+        const desc =
+          (await page.locator('meta[name="description"]').getAttribute("content"))?.trim() ?? "";
+        expect(desc.length, `${pathname} missing description`).toBeGreaterThan(15);
+        expect(seenDescriptions.has(desc), `Duplicate description on ${pathname}`).toBe(false);
+        seenDescriptions.add(desc);
+
+        const h1Count = await page.locator("h1").count();
+        expect(h1Count, `${pathname} must have strictly 1 H1`).toBe(1);
+
+        const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+        expect(canonical, `${pathname} missing canonical`).toBeTruthy();
+        const canonicalPath = new URL(canonical!).pathname.replace(/\/$/, "") || "/";
+        const expectedPath = pathname.replace(/\/$/, "") || "/";
+        expect(canonicalPath, `${pathname} canonical mismatch`).toBe(expectedPath);
+
+        const robotsMeta = await page.evaluate(
+          () => document.querySelector('meta[name="robots"]')?.getAttribute("content") ?? "",
+        );
+        expect(robotsMeta.toLowerCase()).not.toContain("noindex");
+      }
+
+      // 5.3: Noindex pages have noindex and NO canonical
+      for (const noindexPath of ["/cart", "/checkout", "/account", "/orders/track"]) {
+        await page.goto(noindexPath);
+        const robotsMeta = await page.evaluate(
+          () => document.querySelector('meta[name="robots"]')?.getAttribute("content") ?? "",
+        );
+        expect(robotsMeta.toLowerCase(), `${noindexPath} must be noindex`).toContain("noindex");
+        expect(await page.locator('link[rel="canonical"]').count()).toBe(0);
+      }
+
+      // 5.5: ProductGroup JSON-LD matches visible product name & price
+      await page.goto("/products/chocolate-hoodie");
+      const ldText = await page.locator('script[type="application/ld+json"]').first().textContent();
+      expect(ldText).toBeTruthy();
+      const ld = JSON.parse(ldText!);
+      const group = ld["@graph"].find((n: { "@type": string }) => n["@type"] === "ProductGroup");
+      expect(group).toBeTruthy();
+      expect(group.name).toBe("Chocolate Hoodie · 4");
+      expect(group.hasVariant.length).toBeGreaterThanOrEqual(4);
+      expect(group.hasVariant[0].offers.priceCurrency).toBe("BDT");
+      expect(group.hasVariant[0].offers.price).toBe("1700.00");
+    } finally {
+      await ctx.close();
+    }
+  });
 });

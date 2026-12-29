@@ -57,7 +57,6 @@ export function ProductDetailClient({
   product,
   colorSiblings = [],
   relatedProducts = [],
-  allProducts = [],
   initialReviews = { reviews: [], count: 0, averageRating: 0 },
   reviewsEnabled = true,
   wishlistEnabled = true,
@@ -68,7 +67,6 @@ export function ProductDetailClient({
   product: HydratedProduct;
   colorSiblings?: ColorSiblingLink[];
   relatedProducts?: HydratedProduct[];
-  allProducts?: HydratedProduct[];
   initialReviews?: { reviews: ReviewItem[]; count: number; averageRating: number };
   reviewsEnabled?: boolean;
   wishlistEnabled?: boolean;
@@ -137,7 +135,9 @@ export function ProductDetailClient({
   // Wishlist & recently viewed
   const [wishlisted, setWishlisted] = React.useState(false);
   const [wishlistNotice, setWishlistNotice] = React.useState<string | null>(null);
-  const [recentSlugs, setRecentSlugs] = React.useState<string[]>([]);
+  const [recentlyViewed, setRecentlyViewed] = React.useState<
+    { slug: string; name: string; priceFormatted: string }[]
+  >([]);
 
   // Review submission state
   const [reviewName, setReviewName] = React.useState("");
@@ -188,13 +188,20 @@ export function ProductDetailClient({
     Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const raw = window.localStorage.getItem("drip4_recently_viewed");
-        const prev: string[] = raw ? JSON.parse(raw) : [];
-        const others = prev.filter((s) => s !== product.slug);
-        setRecentSlugs(others.slice(0, 4));
+        const raw = window.localStorage.getItem("drip4_recently_viewed_v2");
+        const prev: { slug: string; name: string; priceFormatted: string }[] = raw
+          ? JSON.parse(raw)
+          : [];
+        const others = prev.filter((item) => item && item.slug && item.slug !== product.slug);
+        setRecentlyViewed(others.slice(0, 4));
+        const nextEntry = {
+          slug: product.slug,
+          name: product.name,
+          priceFormatted: product.priceFormatted,
+        };
         window.localStorage.setItem(
-          "drip4_recently_viewed",
-          JSON.stringify([product.slug, ...others].slice(0, 8)),
+          "drip4_recently_viewed_v2",
+          JSON.stringify([nextEntry, ...others].slice(0, 8)),
         );
       } catch {
         // ignore storage errors
@@ -203,15 +210,7 @@ export function ProductDetailClient({
     return () => {
       active = false;
     };
-  }, [product.slug]);
-
-  const recentlyViewed = React.useMemo(
-    () =>
-      recentSlugs
-        .map((s) => allProducts.find((p) => p.slug === s))
-        .filter((p): p is HydratedProduct => Boolean(p)),
-    [recentSlugs, allProducts],
-  );
+  }, [product.slug, product.name, product.priceFormatted]);
 
   const selected = product.variants.find((v) => v.id === selectedVariantId) ?? null;
   const activeMedia = mediaList[activeMediaIdx] ?? mediaList[0];
@@ -1054,7 +1053,7 @@ export function ProductDetailClient({
           <div className="mt-3 flex flex-wrap gap-2.5">
             {recentlyViewed.map((p) => (
               <Link
-                key={p.id}
+                key={p.slug}
                 href={`/products/${p.slug}`}
                 className="inline-flex items-center gap-2 rounded-full border border-border px-3.5 py-1.5 text-xs hover:bg-muted"
               >

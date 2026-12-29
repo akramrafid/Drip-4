@@ -82,7 +82,7 @@ export function seedDatabase(options?: {
       imageUrl: "/lookbook/chocolate-hoodie-back.jpeg",
       seoTitle: "Streetwear Hoodies in Bangladesh | DRIP 4",
       seoDescription:
-        "Streetwear hoodies with bold prints and stitched details, sizes S to XL. Cash on delivery across Bangladesh.",
+        "Streetwear hoodies with bold prints and stitched details, sizes S to XL. From {minPrice}, with cash on delivery in Bangladesh.",
     },
     "full-sleeves": {
       intro:
@@ -92,7 +92,7 @@ export function seedDatabase(options?: {
       imageUrl: "/lookbook/black-full-sleeve-front.jpeg",
       seoTitle: "Full Sleeve T-Shirts in Bangladesh | DRIP 4",
       seoDescription:
-        "Boxy full sleeve tees with Adrenaline script down both sleeves, in black and off-white. Cash on delivery.",
+        "Boxy full sleeve tees with Adrenaline script down both sleeves, in black and off-white. From {minPrice}, cash on delivery.",
     },
     knitwear: {
       intro:
@@ -102,7 +102,7 @@ export function seedDatabase(options?: {
       imageUrl: "/lookbook/blue-sweater-front.jpeg",
       seoTitle: "Chunky Knit Sweaters in Bangladesh | DRIP 4",
       seoDescription:
-        "Chunky ribbed pullover sweaters in cobalt blue and butter yellow, sizes S to XL. Cash on delivery.",
+        "Chunky ribbed pullover sweaters in cobalt blue and butter yellow, sizes S to XL. From {minPrice}, with cash on delivery.",
     },
   };
 

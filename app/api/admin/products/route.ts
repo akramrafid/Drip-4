@@ -12,6 +12,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const variantSchema = z.object({
   id: z.string().optional(),
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

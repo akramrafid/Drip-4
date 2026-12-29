@@ -13,6 +13,7 @@ import {
   handleApiError,
   requirePermission,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const patchProductSchema = z.object({
   name: z.string().min(2).max(140).optional(),
@@ -76,6 +77,7 @@ export async function GET(
     if (!product) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
+    revalidateCatalogCache();
     return NextResponse.json({ product });
   } catch (err) {
     return handleApiError(err);
@@ -112,6 +114,7 @@ export async function PATCH(
       effectivePriceMinor: product.effectivePriceMinor,
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ product });
   } catch (err) {
     return handleApiError(err);
@@ -148,6 +151,7 @@ export async function DELETE(
       ipAddress: getClientIp(request),
     });
 
+    revalidateCatalogCache();
     return NextResponse.json({ ok: true, action: result.action });
   } catch (err) {
     if (err instanceof Error && (err.message.includes("draft") || err.message.includes("order history"))) {

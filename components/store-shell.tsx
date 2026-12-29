@@ -50,7 +50,7 @@ export function StoreShell({
   themePreset = "gallery",
   children,
 }: {
-  products: HydratedProduct[];
+  products?: HydratedProduct[];
   categories: HeaderCategory[];
   activeCategory?: string;
   announcementBar?: string;

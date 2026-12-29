@@ -43,6 +43,13 @@
       "when": 1798540424301,
       "tag": "0005_chunky_baron_strucker",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798541751681,
+      "tag": "0006_lonely_scarlet_spider",
+      "breakpoints": true
     }
   ]
 }

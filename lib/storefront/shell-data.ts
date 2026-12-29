@@ -1,7 +1,7 @@
 import {
   getStoreSettingsMap,
   listAllCategories,
-  listPublishedProducts,
+  listCategoryProductCounts,
 } from "@/lib/domain/catalog-service";
 import { listPublishedFooterPages } from "@/lib/domain/cms-service";
 import { formatMoneyMinor } from "@/lib/domain/money";
@@ -38,21 +38,26 @@ export interface StorefrontContactInfo {
   };
 }
 
+/**
+ * Slim shell payload shared by StoreShell (header, footer, delivery bar).
+ * Intentionally does NOT load or serialize the full product catalog (Task 5.7).
+ */
 export function getStorefrontShellData() {
-  const products = listPublishedProducts();
+  const countByCatId = listCategoryProductCounts();
   const rawCategories = listAllCategories().filter((c) => c.isVisible);
-  const countBySlug = new Map<string, number>();
-  for (const p of products) {
-    countBySlug.set(p.categorySlug, (countBySlug.get(p.categorySlug) ?? 0) + 1);
-  }
-  const categories = rawCategories.map((c) => ({
-    id: c.id,
-    slug: c.slug,
-    name: c.name,
-    count: countBySlug.get(c.slug) ?? 0,
-    imageUrl: c.imageUrl,
-    intro: c.intro,
-  }));
+  let totalPublishedCount = 0;
+  const categories = rawCategories.map((c) => {
+    const count = countByCatId.get(c.id) ?? 0;
+    totalPublishedCount += count;
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      count,
+      imageUrl: c.imageUrl,
+      intro: c.intro,
+    };
+  });
 
   const settings = getStoreSettingsMap();
   const footerPages = listPublishedFooterPages();
@@ -106,9 +111,8 @@ export function getStorefrontShellData() {
   };
 
   return {
-    products,
     categories,
-    rawCategories,
+    totalPublishedCount,
     settings,
     footerPages,
     deliverySummary,

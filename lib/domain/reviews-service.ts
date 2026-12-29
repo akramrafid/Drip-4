@@ -40,6 +40,26 @@ export function listApprovedProductReviews(productId: string) {
   return { reviews: rows, count, averageRating };
 }
 
+export function listFeaturedApprovedReviews(limit = 6) {
+  ensureSeededOnce();
+  const db = getDb();
+  return db
+    .select({
+      id: reviews.id,
+      authorName: reviews.authorName,
+      rating: reviews.rating,
+      body: reviews.body,
+      verifiedPurchase: reviews.verifiedPurchase,
+      productName: products.name,
+    })
+    .from(reviews)
+    .innerJoin(products, eq(reviews.productId, products.id))
+    .where(eq(reviews.status, "approved"))
+    .orderBy(desc(reviews.createdAt))
+    .limit(limit)
+    .all();
+}
+
 export function listAllReviewsAdmin(statusFilter?: string) {
   ensureSeededOnce();
   const db = getDb();

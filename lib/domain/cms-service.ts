@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { cmsPages } from "@/db/schema";
 import { ensureSeededOnce, slugify } from "./catalog-service";
+import { recordSlugRedirect } from "./redirects-service";
 
 export function listPublishedFooterPages() {
   ensureSeededOnce();
@@ -109,11 +110,12 @@ export function updateCmsPage(
   const existing = db.select().from(cmsPages).where(eq(cmsPages.id, id)).get();
   if (!existing) throw new Error("CMS page not found.");
   const now = new Date().toISOString();
+  const nextSlug = patch.slug !== undefined ? slugify(patch.slug) || existing.slug : existing.slug;
 
   db.update(cmsPages)
     .set({
       title: patch.title !== undefined ? patch.title.trim() : existing.title,
-      slug: patch.slug !== undefined ? slugify(patch.slug) || existing.slug : existing.slug,
+      slug: nextSlug,
       excerpt: patch.excerpt !== undefined ? patch.excerpt?.trim() || null : existing.excerpt,
       contentMarkdown:
         patch.contentMarkdown !== undefined ? patch.contentMarkdown : existing.contentMarkdown,
@@ -127,6 +129,10 @@ export function updateCmsPage(
     })
     .where(eq(cmsPages.id, id))
     .run();
+
+  if (nextSlug !== existing.slug) {
+    recordSlugRedirect(`/pages/${existing.slug}`, `/pages/${nextSlug}`);
+  }
 
   return db.select().from(cmsPages).where(eq(cmsPages.id, id)).get()!;
 }

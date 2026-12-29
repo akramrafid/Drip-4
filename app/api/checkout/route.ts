@@ -19,6 +19,7 @@ import {
   getGuestCartToken,
   handleApiError,
 } from "@/lib/http/request";
+import { revalidateCatalogCache } from "@/lib/storefront/cache-invalidate";
 
 const optionalEmailSchema = z
   .string()
@@ -132,6 +133,8 @@ export async function POST(request: Request) {
       clearCartId: cartId,
       actorUserId: user?.id ?? null,
     });
+
+    revalidateCatalogCache();
 
     let redirectUrl: string | null = null;
     if (

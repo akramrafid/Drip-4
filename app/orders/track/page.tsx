@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import { OrderTrackClient } from "@/components/order-track-client";
 import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+
+export const metadata: Metadata = {
+  title: "Track Order",
+  description: "Check live delivery status for your DRIP 4 order using your order number and phone.",
+  robots: { index: false, follow: false },
+};
 
 async function TrackContent({
   searchParams,
@@ -15,7 +22,6 @@ async function TrackContent({
 
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       announcementBar={shell.settings.announcement_bar}
       deliverySummary={shell.deliverySummary}

@@ -17,7 +17,7 @@ import {
 import { Drip4Logo } from "@/components/drip4-mark";
 import { formatMoneyMinor } from "@/lib/domain/money";
 import type { HydratedCart } from "@/lib/domain/cart-service";
-import type { HydratedProduct } from "@/lib/domain/catalog-service";
+import type { CompactSearchProduct, HydratedProduct } from "@/lib/domain/catalog-service";
 import type { StorefrontDeliverySummary } from "@/lib/storefront/shell-data";
 
 export interface HeaderCategory {
@@ -33,7 +33,7 @@ export interface HeaderAuthState {
 }
 
 export interface SiteHeaderProps {
-  products: HydratedProduct[];
+  products?: HydratedProduct[];
   categories: HeaderCategory[];
   activeCategory: string;
   onCategoryChange?: (categorySlug: string) => void;
@@ -50,7 +50,7 @@ export interface SiteHeaderProps {
 }
 
 export function SiteHeader({
-  products,
+  products = [],
   categories,
   activeCategory,
   onSelectProduct,
@@ -68,6 +68,8 @@ export function SiteHeader({
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [remoteSearchItems, setRemoteSearchItems] = React.useState<CompactSearchProduct[]>([]);
+  const [searchLoading, setSearchLoading] = React.useState(false);
 
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const searchTriggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -123,38 +125,62 @@ export function SiteHeader({
     };
   }, [searchOpen, bagOpen, menuOpen]);
 
+  React.useEffect(() => {
+    if (!searchOpen) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearchLoading(true);
+      const params = new URLSearchParams({ compact: "1", limit: "8" });
+      if (query.trim()) params.set("q", query.trim());
+      fetch(`/api/products?${params.toString()}`, {
+        signal: controller.signal,
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.products)) {
+            setRemoteSearchItems(data.products);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setSearchLoading(false));
+    }, query.trim() ? 160 : 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchOpen, query]);
+
   const categoryCounts = React.useMemo(() => {
-    const counts: Record<string, number> = { all: products.length };
+    const counts: Record<string, number> = { all: 0 };
+    let sum = 0;
     for (const c of categories) {
-      if (typeof c.count === "number") counts[c.slug] = c.count;
-    }
-    for (const p of products) {
-      if (counts[p.categorySlug] === undefined) {
-        counts[p.categorySlug] = products.filter((x) => x.categorySlug === p.categorySlug).length;
+      if (typeof c.count === "number") {
+        counts[c.slug] = c.count;
+        sum += c.count;
       }
     }
+    counts.all = sum || products.length;
     return counts;
-  }, [products, categories]);
+  }, [products.length, categories]);
 
-  const filteredSearchItems = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return products.slice(0, 8);
-    return products
-      .filter((item) => {
-        const haystack = [
-          item.name,
-          item.categoryLabel,
-          item.description ?? "",
-          item.priceFormatted,
-          ...item.details,
-          ...item.variants.map((v) => `${v.size} ${v.color}`),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(q);
-      })
-      .slice(0, 8);
-  }, [products, query]);
+  const filteredSearchItems: CompactSearchProduct[] = React.useMemo(() => {
+    if (remoteSearchItems.length > 0 || query.trim() || products.length === 0) {
+      return remoteSearchItems;
+    }
+    return products.slice(0, 8).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      categorySlug: p.categorySlug,
+      categoryLabel: p.categoryLabel,
+      priceFormatted: p.priceFormatted,
+      effectivePriceMinor: p.effectivePriceMinor,
+      frontImage: p.frontImage,
+      totalStock: p.totalStock,
+    }));
+  }, [remoteSearchItems, query, products]);
 
   const bagCount = cart?.itemCount ?? 0;
   const bagSubtotalMinor = cart?.subtotalMinor ?? 0;
@@ -166,7 +192,7 @@ export function SiteHeader({
   const remainingForFreeDhaka =
     freeDhakaThreshold !== null ? Math.max(0, freeDhakaThreshold - bagSubtotalMinor) : null;
 
-  const handleSearchSelect = (item: HydratedProduct) => {
+  const handleSearchSelect = (item: CompactSearchProduct) => {
     setSearchOpen(false);
     setQuery("");
     if (onSelectProduct) {
@@ -505,7 +531,11 @@ export function SiteHeader({
                   ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-center">
                       <p className="text-sm font-medium text-foreground">
-                        No pieces match &ldquo;{query.trim()}&rdquo;
+                        {searchLoading
+                          ? "Searching pieces…"
+                          : query.trim()
+                            ? `No pieces match “${query.trim()}”`
+                            : "Start typing to search DRIP 4"}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         Try searching for &ldquo;Hoodie&rdquo;, &ldquo;Adrenaline&rdquo;,
@@ -725,9 +755,9 @@ export function SiteHeader({
                 ) : (
                   <ul className="divide-y divide-border/70">
                     {bagLines.map((line) => {
-                      const prod = products.find((p) => p.slug === line.slug);
-                      const inStockVariants =
-                        prod?.variants.filter((v) => v.inStock || v.id === line.variantId) ?? [];
+                      const inStockVariants = (line.availableSizes ?? []).filter(
+                        (v) => v.inStock || v.variantId === line.variantId,
+                      );
                       return (
                         <li key={line.itemId} className="flex gap-4 py-4 first:pt-0">
                           <Link
@@ -771,7 +801,7 @@ export function SiteHeader({
                                         className="rounded border border-border bg-background px-1.5 py-0.5 text-xs text-foreground"
                                       >
                                         {inStockVariants.map((v) => (
-                                          <option key={v.id} value={v.id}>
+                                          <option key={v.variantId} value={v.variantId}>
                                             {v.size}
                                           </option>
                                         ))}

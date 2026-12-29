@@ -33,16 +33,62 @@ export function createDatabaseConnection(dbPath: string): DbHolder {
   sqlite.pragma("foreign_keys = ON");
   if (dbPath !== ":memory:") {
     sqlite.pragma("journal_mode = WAL");
-    sqlite.pragma("busy_timeout = 5000");
+    sqlite.pragma("busy_timeout = 15000");
   }
   const db = drizzle(sqlite, { schema });
   return { sqlite, db, dbPath };
 }
 
-export function runMigrations(db: AppDb): void {
+function acquireMigrationLock(lockPath: string): number {
+  const deadline = Date.now() + 20_000;
+  while (true) {
+    try {
+      return fs.openSync(lockPath, "wx");
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== "EEXIST") throw err;
+      try {
+        const stat = fs.statSync(lockPath);
+        if (Date.now() - stat.mtimeMs > 30_000) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`Timed out waiting for SQLite migration lock: ${lockPath}`);
+      }
+      // Brief synchronous pause without busy-spinning CPU
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+}
+
+export function runMigrations(db: AppDb, dbPath?: string): void {
   const migrationsFolder = path.resolve(process.cwd(), "db", "migrations");
-  if (fs.existsSync(migrationsFolder)) {
+  if (!fs.existsSync(migrationsFolder)) return;
+
+  if (!dbPath || dbPath === ":memory:") {
     migrate(db, { migrationsFolder });
+    return;
+  }
+
+  const lockPath = `${dbPath}.migrate.lock`;
+  const fd = acquireMigrationLock(lockPath);
+  try {
+    migrate(db, { migrationsFolder });
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // ignore
+    }
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -59,7 +105,7 @@ export function getDbHolder(): DbHolder {
     }
   }
   const holder = createDatabaseConnection(targetPath);
-  runMigrations(holder.db);
+  runMigrations(holder.db, targetPath);
   globalForDb.__drip4Db = holder;
   return holder;
 }

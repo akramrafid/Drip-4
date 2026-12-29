@@ -1,26 +1,89 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { StoreShell } from "@/components/store-shell";
 import { ShopClient } from "@/components/shop-client";
 import { formatMoneyMinor } from "@/lib/domain/money";
-import { getStorefrontShellData } from "@/lib/storefront/shell-data";
+import { serializeJsonLd } from "@/lib/seo/json-ld";
+import {
+  DEFAULT_OG_IMAGE,
+  formatTitleObject,
+  toAbsoluteMediaUrl,
+} from "@/lib/seo/metadata";
+import { buildCategoryJsonLd } from "@/lib/seo/structured-data";
+import {
+  getCachedMinPublishedPriceMinor,
+  getCachedPublishedProducts,
+  getCachedStorefrontShellData,
+} from "@/lib/storefront/cached-catalog";
 
 const PAGE_SIZE = 24;
+
+type ShopSearchParams = {
+  category?: string;
+  page?: string;
+  size?: string;
+  color?: string;
+  sort?: string;
+  q?: string;
+  inStock?: string;
+  minPrice?: string;
+  maxPrice?: string;
+};
+
+export async function generateMetadata(props: {
+  searchParams: Promise<ShopSearchParams>;
+}): Promise<Metadata> {
+  const params = await props.searchParams;
+  const minPriceMinor = await getCachedMinPublishedPriceMinor();
+  const minPrice = minPriceMinor !== null ? formatMoneyMinor(minPriceMinor) : "৳999";
+  const page = Math.max(1, Number.parseInt(params.page || "1", 10) || 1);
+  const hasFiltersOrSort = Boolean(
+    params.size ||
+      params.color ||
+      params.sort ||
+      params.q ||
+      params.inStock ||
+      params.minPrice ||
+      params.maxPrice,
+  );
+
+  const titleText =
+    page > 1 && !hasFiltersOrSort
+      ? `Shop All Streetwear in Bangladesh — Page ${page} | DRIP 4`
+      : "Shop All Streetwear in Bangladesh | DRIP 4";
+  const description = `See every DRIP 4 piece: hoodies, full sleeves and knit sweaters. Prices from ${minPrice}. Cash on delivery across Bangladesh.`;
+  const canonicalPath = page > 1 && !hasFiltersOrSort ? `/shop?page=${page}` : "/shop";
+
+  return {
+    title: formatTitleObject(titleText),
+    description,
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title: titleText,
+      description,
+      url: canonicalPath,
+      type: "website",
+      images: [{ url: toAbsoluteMediaUrl(DEFAULT_OG_IMAGE) }],
+    },
+  };
+}
 
 async function ShopContent({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; page?: string }>;
+  searchParams: Promise<ShopSearchParams>;
 }) {
-  await connection();
-  const params = await searchParams;
-  const shell = getStorefrontShellData();
+  const [params, shell, allProducts] = await Promise.all([
+    searchParams,
+    getCachedStorefrontShellData(),
+    getCachedPublishedProducts(),
+  ]);
 
   const requestedPage = Math.max(1, Number.parseInt(params.page || "1", 10) || 1);
   const matching =
     params.category && params.category !== "all"
-      ? shell.products.filter((p) => p.categorySlug === params.category)
-      : shell.products;
+      ? allProducts.filter((p) => p.categorySlug === params.category)
+      : allProducts;
 
   const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -40,7 +103,8 @@ async function ShopContent({
     },
     {
       question: "Can I pay Cash on Delivery?",
-      answer: "Yes. You can pay in cash when the rider delivers your parcel anywhere in Bangladesh.",
+      answer:
+        "Yes. You can pay in cash when the rider delivers your parcel anywhere in Bangladesh.",
     },
     {
       question: "How do size exchanges work?",
@@ -48,9 +112,19 @@ async function ShopContent({
     },
   ];
 
+  const jsonLd = buildCategoryJsonLd({
+    name: "All Streetwear",
+    description: intro,
+    path: currentPage > 1 ? `/shop?page=${currentPage}` : "/shop",
+    products: pageItems,
+    breadcrumbs: [
+      { name: "Home", path: "/" },
+      { name: "Shop all", path: "/shop" },
+    ],
+  });
+
   return (
     <StoreShell
-      products={shell.products}
       categories={shell.categories}
       activeCategory="shop-all"
       announcementBar={shell.settings.announcement_bar}
@@ -61,6 +135,10 @@ async function ShopContent({
       footerPages={shell.footerPages}
       themePreset={shell.settings.theme_preset}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
       <ShopClient
         products={pageItems}
         categories={shell.categories}
@@ -79,7 +157,7 @@ async function ShopContent({
 }
 
 export default function ShopPage(props: {
-  searchParams: Promise<{ category?: string; page?: string }>;
+  searchParams: Promise<ShopSearchParams>;
 }) {
   return (
     <Suspense
