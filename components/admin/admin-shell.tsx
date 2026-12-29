@@ -67,9 +67,18 @@ import { formatMoneyMinor } from "@/lib/domain/money";
 type AdminTab = "overview" | OverviewTargetTab;
 
 interface MeResponse {
-  user: { id: string; email: string; fullName: string; role: string } | null;
+  user: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    mustChangePassword?: boolean;
+    totpEnabled?: boolean;
+  } | null;
   isStaff: boolean;
   permissions: string[];
+  mustChangePassword?: boolean;
+  mfaSetupRequired?: boolean;
 }
 
 interface CustomerRow {
@@ -153,13 +162,23 @@ export function AdminShell() {
   const paletteInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Admin Login form state
-  const [email, setEmail] = React.useState("admin@drip4.store");
+  const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [totpCode, setTotpCode] = React.useState("");
   const [mfaPrompt, setMfaPrompt] = React.useState(false);
   const [loginError, setLoginError] = React.useState<string | null>(null);
   const [loggingIn, setLoggingIn] = React.useState(false);
+
+  // Forced first-login password change & production MFA setup state
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [securityError, setSecurityError] = React.useState<string | null>(null);
+  const [securityBusy, setSecurityBusy] = React.useState(false);
+  const [mfaSetupSecret, setMfaSetupSecret] = React.useState<string | null>(null);
+  const [mfaSetupUri, setMfaSetupUri] = React.useState<string | null>(null);
+  const [mfaConfirmCode, setMfaConfirmCode] = React.useState("");
 
   const setTheme = React.useCallback((next: AdminTheme) => {
     try {
@@ -204,9 +223,9 @@ export function AdminShell() {
     }
   }, []);
 
-  // Load overview metrics once authenticated (powers both Overview workspace & live sidebar badges)
+  // Load overview metrics once authenticated and security gates are cleared
   React.useEffect(() => {
-    if (!me?.isStaff) return;
+    if (!me?.isStaff || me.mustChangePassword || me.mfaSetupRequired) return;
     let active = true;
     fetch("/api/admin/overview", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -221,10 +240,10 @@ export function AdminShell() {
     return () => {
       active = false;
     };
-  }, [me?.isStaff, tab]);
+  }, [me?.isStaff, me?.mustChangePassword, me?.mfaSetupRequired, tab]);
 
   React.useEffect(() => {
-    if (!me?.isStaff || tab !== "customers") return;
+    if (!me?.isStaff || me.mustChangePassword || me.mfaSetupRequired || tab !== "customers") return;
     let active = true;
     fetch("/api/admin/customers", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -235,7 +254,7 @@ export function AdminShell() {
     return () => {
       active = false;
     };
-  }, [me?.isStaff, tab]);
+  }, [me?.isStaff, me?.mustChangePassword, me?.mfaSetupRequired, tab]);
 
   // Global Cmd/Ctrl + K shortcut for Admin Command Palette
   React.useEffect(() => {
@@ -303,7 +322,86 @@ export function AdminShell() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    setMe({ user: null, isStaff: false, permissions: [] });
+    setMe({
+      user: null,
+      isStaff: false,
+      permissions: [],
+      mustChangePassword: false,
+      mfaSetupRequired: false,
+    });
+  };
+
+  const handleForcedPasswordChange = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSecurityError(null);
+    if (newPassword !== confirmPassword) {
+      setSecurityError("New password and confirmation do not match.");
+      return;
+    }
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSecurityError(data.error || "Could not update password.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      await loadMe();
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleBeginMfaSetup = async () => {
+    setSecurityError(null);
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/auth/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "begin" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSecurityError(data.error || "Could not start 2FA setup.");
+        return;
+      }
+      setMfaSetupSecret(data.secret);
+      setMfaSetupUri(data.otpAuthUri);
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  const handleConfirmMfaSetup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSecurityError(null);
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/auth/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "confirm", code: mfaConfirmCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSecurityError(data.error || "Invalid authenticator code.");
+        return;
+      }
+      setMfaSetupSecret(null);
+      setMfaSetupUri(null);
+      setMfaConfirmCode("");
+      await loadMe();
+    } finally {
+      setSecurityBusy(false);
+    }
   };
 
   if (me === null) {
@@ -421,22 +519,25 @@ export function AdminShell() {
             )}
 
             <form onSubmit={handleLogin} className="mt-6 space-y-4">
-              <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
-                Staff Email
+              <div className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
+                <label htmlFor="admin-login-email">Staff Email</label>
                 <input
+                  id="admin-login-email"
                   required
                   type="email"
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="staff@drip4.store"
                   className="h-10 rounded-lg border border-input bg-card px-3.5 text-sm text-foreground transition-colors focus:border-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
                 />
-              </label>
+              </div>
 
-              <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
-                Password
+              <div className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
+                <label htmlFor="admin-login-password">Password</label>
                 <div className="relative">
                   <input
+                    id="admin-login-password"
                     required
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
@@ -454,7 +555,7 @@ export function AdminShell() {
                     {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
                 </div>
-              </label>
+              </div>
 
               {mfaPrompt && (
                 <label className="flex flex-col gap-1.5 text-xs font-medium text-foreground">
@@ -498,9 +599,176 @@ export function AdminShell() {
     );
   }
 
+  if (me.mustChangePassword) {
+    return (
+      <div
+        data-admin-surface=""
+        data-admin-theme={theme}
+        className="flex min-h-svh items-center justify-center bg-background px-6 py-12 text-foreground"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm">
+          <Drip4Logo compact />
+          <h1 className="mt-5 text-xl font-semibold tracking-tight">Set a new staff password</h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            First-login security check for <strong>{me.user.email}</strong>. Choose a unique
+            password with at least 12 characters.
+          </p>
+          <form onSubmit={handleForcedPasswordChange} className="mt-6 space-y-4">
+            <label className="flex flex-col gap-1.5 text-xs font-medium">
+              Current password
+              <input
+                required
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="h-10 rounded-lg border border-input bg-background px-3.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs font-medium">
+              New password (min 12 characters)
+              <input
+                required
+                minLength={12}
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="h-10 rounded-lg border border-input bg-background px-3.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs font-medium">
+              Confirm new password
+              <input
+                required
+                minLength={12}
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="h-10 rounded-lg border border-input bg-background px-3.5 text-sm"
+              />
+            </label>
+            {securityError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-[var(--admin-danger)]/30 bg-[var(--admin-danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--admin-danger)]"
+              >
+                {securityError}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Sign out
+              </button>
+              <button
+                type="submit"
+                disabled={securityBusy}
+                className="h-10 rounded-lg bg-foreground px-5 text-xs font-medium text-background disabled:opacity-50"
+              >
+                {securityBusy ? "Updating…" : "Save new password"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (me.mfaSetupRequired) {
+    return (
+      <div
+        data-admin-surface=""
+        data-admin-theme={theme}
+        className="flex min-h-svh items-center justify-center bg-background px-6 py-12 text-foreground"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm">
+          <Drip4Logo compact />
+          <h1 className="mt-5 text-xl font-semibold tracking-tight">
+            Enable two-step verification
+          </h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            Production security requires an authenticator app (TOTP) for owner and admin accounts
+            before opening the dashboard.
+          </p>
+
+          {!mfaSetupSecret ? (
+            <div className="mt-6 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Sign out
+              </button>
+              <button
+                type="button"
+                disabled={securityBusy}
+                onClick={handleBeginMfaSetup}
+                className="h-10 rounded-lg bg-foreground px-5 text-xs font-medium text-background disabled:opacity-50"
+              >
+                {securityBusy ? "Generating…" : "Generate authenticator secret"}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleConfirmMfaSetup} className="mt-5 space-y-4">
+              <div className="rounded-lg border border-border bg-[var(--admin-surface-subtle)] p-3.5 text-xs">
+                <p className="font-medium text-foreground">Authenticator setup key</p>
+                <p className="mt-1 break-all font-mono text-sm text-foreground">{mfaSetupSecret}</p>
+                {mfaSetupUri && (
+                  <p className="mt-2 break-all text-[11px] text-muted-foreground">{mfaSetupUri}</p>
+                )}
+              </div>
+              <label className="flex flex-col gap-1.5 text-xs font-medium">
+                Enter 6-digit code from your authenticator app
+                <input
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={mfaConfirmCode}
+                  onChange={(e) => setMfaConfirmCode(e.target.value)}
+                  placeholder="123456"
+                  className="h-10 rounded-lg border border-input bg-background px-3.5 font-mono text-sm tracking-[0.2em]"
+                />
+              </label>
+              {securityError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-[var(--admin-danger)]/30 bg-[var(--admin-danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--admin-danger)]"
+                >
+                  {securityError}
+                </p>
+              )}
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Sign out
+                </button>
+                <button
+                  type="submit"
+                  disabled={securityBusy}
+                  className="h-10 rounded-lg bg-foreground px-5 text-xs font-medium text-background disabled:opacity-50"
+                >
+                  {securityBusy ? "Verifying…" : "Confirm & continue"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const perms = new Set(me.permissions);
   const kpis = overview?.kpis;
-  const openOrdersBadge = (kpis?.statusCounts.pending ?? 0) + (kpis?.statusCounts.processing ?? 0);
+  const openOrdersBadge = (kpis?.statusCounts?.pending ?? 0) + (kpis?.statusCounts?.processing ?? 0);
 
   const allNavItems: NavItemConfig[] = [
     {
@@ -525,7 +793,7 @@ export function AdminShell() {
       group: "Workspace",
       icon: <RotateCcw className="size-4" strokeWidth={1.65} />,
       show: perms.has("orders:read"),
-      badge: kpis && kpis.openReturnsCount > 0 ? kpis.openReturnsCount : undefined,
+      badge: kpis && (kpis.openReturnsCount ?? 0) > 0 ? kpis.openReturnsCount : undefined,
       badgeTone: "warning",
     },
     {
@@ -541,7 +809,7 @@ export function AdminShell() {
       group: "Merchandising",
       icon: <Package className="size-4" strokeWidth={1.65} />,
       show: perms.has("products:read"),
-      badge: kpis ? kpis.totalProducts : undefined,
+      badge: typeof kpis?.totalProducts === "number" ? kpis.totalProducts : undefined,
       badgeTone: "neutral",
     },
     {
@@ -550,7 +818,7 @@ export function AdminShell() {
       group: "Merchandising",
       icon: <Boxes className="size-4" strokeWidth={1.65} />,
       show: perms.has("inventory:read"),
-      badge: kpis && kpis.lowStockCount > 0 ? kpis.lowStockCount : undefined,
+      badge: kpis && (kpis.lowStockCount ?? 0) > 0 ? kpis.lowStockCount : undefined,
       badgeTone: "danger",
     },
     {
@@ -566,7 +834,7 @@ export function AdminShell() {
       group: "Merchandising",
       icon: <MessageSquare className="size-4" strokeWidth={1.65} />,
       show: perms.has("reviews:moderate"),
-      badge: kpis && kpis.pendingReviewsCount > 0 ? kpis.pendingReviewsCount : undefined,
+      badge: kpis && (kpis.pendingReviewsCount ?? 0) > 0 ? kpis.pendingReviewsCount : undefined,
       badgeTone: "warning",
     },
     {

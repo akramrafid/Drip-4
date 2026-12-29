@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { checkRateLimit } from "@/lib/domain/auth";
 import { getHydratedCart, getOrCreateCart } from "@/lib/domain/cart-service";
 import { quoteCheckout } from "@/lib/domain/orders-service";
 import {
   assertSameOrigin,
+  getClientIp,
   getCurrentUser,
   getGuestCartToken,
   handleApiError,
@@ -20,6 +22,14 @@ const quoteSchema = z.object({
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`checkout_quote:${ip}`, 60, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many price checks. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 },
+      );
+    }
     const body = quoteSchema.parse(await request.json());
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();

@@ -74,6 +74,11 @@ export const users = sqliteTable(
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     totpSecret: text("totp_secret"),
     totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+    mustChangePassword: integer("must_change_password", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    failedLogins: integer("failed_logins").notNull().default(0),
+    lockedUntil: text("locked_until"),
     newsletterOptIn: integer("newsletter_opt_in", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
@@ -185,6 +190,8 @@ export const productMedia = sqliteTable(
     alt: text("alt").notNull(),
     label: text("label"),
     kind: text("kind").notNull().default("lookbook"),
+    width: integer("width"),
+    height: integer("height"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
@@ -678,6 +685,7 @@ export const notificationLogs = sqliteTable(
     recipient: text("recipient").notNull(),
     subject: text("subject").notNull(),
     bodyPreview: text("body_preview").notNull(),
+    variablesJson: text("variables_json"),
     provider: text("provider").notNull(),
     status: text("status")
       .$type<"queued" | "sent" | "logged_local" | "failed">()
@@ -815,4 +823,14 @@ export const loyaltyLedger = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("loyalty_ledger_user_idx").on(table.userId)],
+);
+
+export const rateLimits = sqliteTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(0),
+    resetAt: integer("reset_at").notNull(),
+  },
+  (table) => [index("rate_limits_reset_at_idx").on(table.resetAt)],
 );

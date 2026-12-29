@@ -1,5 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
+import { checkRateLimit } from "@/lib/domain/auth";
 import {
   addOrUpdateCartItem,
   clearCartItems,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/domain/cart-service";
 import {
   assertSameOrigin,
+  getClientIp,
   getCurrentUser,
   getGuestCartToken,
   handleApiError,
@@ -41,6 +43,14 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`cart:${ip}`, 90, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many bag updates. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 },
+      );
+    }
     const body = addSchema.parse(await request.json());
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();
@@ -69,6 +79,14 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     assertSameOrigin(request);
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`cart:${ip}`, 90, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many bag updates. Retry in ${rl.retryAfterSec}s.` },
+        { status: 429 },
+      );
+    }
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();
     const { cartId, createdGuestToken } = getOrCreateCart({

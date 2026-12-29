@@ -7,6 +7,7 @@ import {
 } from "@/lib/domain/auth";
 import { mergeGuestCartIntoUserCart } from "@/lib/domain/cart-service";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
+import { isProductionRuntime } from "@/lib/env";
 import {
   assertSameOrigin,
   getClientIp,
@@ -45,7 +46,14 @@ export async function POST(request: Request) {
       userAgent: request.headers.get("user-agent"),
     });
 
-    const res = NextResponse.json({ user });
+    const res = NextResponse.json({
+      user,
+      mustChangePassword: Boolean(user.mustChangePassword),
+      mfaSetupRequired:
+        isProductionRuntime() &&
+        (user.role === "owner" || user.role === "admin") &&
+        !user.totpEnabled,
+    });
     setSessionCookie(res, rawToken, expiresAt);
     return res;
   } catch (err) {

@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, runMigrations } from "./index";
 import * as schema from "./schema";
 import { DRIP4_CATALOG, STORE_CATEGORIES } from "@/lib/catalog";
+import { FORBIDDEN_DEFAULT_PASSWORD } from "@/lib/domain/auth";
 import { hashPassword } from "@/lib/domain/password";
 
 function nowIso() {
@@ -12,42 +13,59 @@ function nowIso() {
 export function seedDatabase(options?: {
   ownerEmail?: string;
   ownerPassword?: string;
+  mustChangePassword?: boolean;
 }) {
   const db = getDb();
   runMigrations(db);
   const now = nowIso();
 
-  // 1. Seed store owner account (idempotent by email)
-  const ownerEmail = (
-    options?.ownerEmail ||
-    process.env.SEED_OWNER_EMAIL ||
-    "admin@drip4.store"
-  ).toLowerCase();
-  const ownerPassword =
-    options?.ownerPassword || process.env.SEED_OWNER_PASSWORD || "ChangeMe123!";
+  // 1. Seed store owner account ONLY when explicitly provided via options or env vars (never with a weak/default password)
+  const rawEmail = (options?.ownerEmail ?? process.env.SEED_OWNER_EMAIL ?? "").trim().toLowerCase();
+  const rawPassword = (options?.ownerPassword ?? process.env.SEED_OWNER_PASSWORD ?? "").trim();
+  let ownerId: string | null = null;
+  let ownerEmail: string | null = null;
 
-  const existingOwner = db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.email, ownerEmail))
-    .get();
+  if (rawEmail || rawPassword) {
+    if (!rawEmail || !rawEmail.includes("@")) {
+      throw new Error("SEED_OWNER_EMAIL must be a valid email address.");
+    }
+    if (rawPassword.length < 12) {
+      throw new Error("SEED_OWNER_PASSWORD must be at least 12 characters.");
+    }
+    if (rawPassword === FORBIDDEN_DEFAULT_PASSWORD) {
+      throw new Error(
+        "The old default password is forbidden. Set a unique SEED_OWNER_PASSWORD of 12+ characters.",
+      );
+    }
 
-  let ownerId = existingOwner?.id;
-  if (!existingOwner) {
-    ownerId = crypto.randomUUID();
-    db.insert(schema.users)
-      .values({
-        id: ownerId,
-        email: ownerEmail,
-        passwordHash: hashPassword(ownerPassword),
-        fullName: "DRIP 4 Owner",
-        phone: "+8801700000000",
-        role: "owner",
-        isActive: true,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    const existingOwner = db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, rawEmail))
+      .get();
+
+    if (!existingOwner) {
+      ownerId = crypto.randomUUID();
+      db.insert(schema.users)
+        .values({
+          id: ownerId,
+          email: rawEmail,
+          passwordHash: hashPassword(rawPassword),
+          fullName: "DRIP 4 Owner",
+          phone: null,
+          role: "owner",
+          isActive: true,
+          mustChangePassword: options?.mustChangePassword ?? false,
+          failedLogins: 0,
+          lockedUntil: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    } else {
+      ownerId = existingOwner.id;
+    }
+    ownerEmail = rawEmail;
   }
 
   // 2. Seed categories (idempotent by slug)
@@ -658,5 +676,7 @@ All prices are listed in Bangladeshi Taka (BDT / ৳) and verified server-side a
 
 if (require.main === module) {
   const res = seedDatabase();
-  console.log(`DRIP 4 database seeded cleanly. Owner account: ${res.ownerEmail}`);
+  console.log(
+    `DRIP 4 database seeded cleanly. Owner account: ${res.ownerEmail ?? "(none — run npm run admin:create)"}`,
+  );
 }
