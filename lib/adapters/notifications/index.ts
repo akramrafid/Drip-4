@@ -4,6 +4,25 @@ import { getDb } from "@/db";
 import { notificationLogs, notificationTemplates } from "@/db/schema";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
 
+const SENSITIVE_EVENT_KEYS = new Set([
+  "password_reset",
+  "otp_code",
+  "login_code",
+  "cod_otp",
+]);
+
+const REDACTED_PREVIEW = "[Redacted sensitive security notification]";
+
+function isSensitiveNotification(eventKey: string, variables?: Record<string, string>): boolean {
+  if (SENSITIVE_EVENT_KEYS.has(eventKey.toLowerCase())) return true;
+  if (variables) {
+    for (const key of Object.keys(variables)) {
+      if (/token|reset|secret|otp|passcode/i.test(key)) return true;
+    }
+  }
+  return false;
+}
+
 export function renderTemplate(template: string, variables: Record<string, string>): string {
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, key: string) => {
     return variables[key] ?? "";
@@ -62,11 +81,31 @@ export function updateNotificationTemplate(
 export function listNotificationLogs(limit = 80) {
   const db = getDb();
   return db
-    .select()
+    .select({
+      id: notificationLogs.id,
+      eventKey: notificationLogs.eventKey,
+      channel: notificationLogs.channel,
+      recipient: notificationLogs.recipient,
+      subject: notificationLogs.subject,
+      bodyPreview: notificationLogs.bodyPreview,
+      provider: notificationLogs.provider,
+      status: notificationLogs.status,
+      errorMessage: notificationLogs.errorMessage,
+      attempts: notificationLogs.attempts,
+      referenceType: notificationLogs.referenceType,
+      referenceId: notificationLogs.referenceId,
+      createdAt: notificationLogs.createdAt,
+      updatedAt: notificationLogs.updatedAt,
+    })
     .from(notificationLogs)
     .orderBy(desc(notificationLogs.createdAt))
     .limit(limit)
-    .all();
+    .all()
+    .map((row) =>
+      isSensitiveNotification(row.eventKey)
+        ? { ...row, bodyPreview: REDACTED_PREVIEW }
+        : row,
+    );
 }
 
 async function deliverViaExternalAdapter(params: {
@@ -74,6 +113,7 @@ async function deliverViaExternalAdapter(params: {
   recipient: string;
   subject: string;
   body: string;
+  sensitive?: boolean;
   forceFailForTest?: boolean;
 }): Promise<{ provider: string; status: "sent" | "logged_local" | "failed"; errorMessage: string | null }> {
   if (params.forceFailForTest) {
@@ -87,6 +127,9 @@ async function deliverViaExternalAdapter(params: {
   if (params.channel === "email") {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey) {
+      if (params.sensitive && process.env.NODE_ENV === "development") {
+        console.info(`[DRIP4 Dev Notification] To: ${params.recipient} | ${params.subject}\n${params.body}`);
+      }
       return { provider: "local_log", status: "logged_local", errorMessage: null };
     }
     try {
@@ -125,6 +168,9 @@ async function deliverViaExternalAdapter(params: {
 
   const smsUrl = process.env.SMS_WEBHOOK_URL?.trim();
   if (!smsUrl) {
+    if (params.sensitive && process.env.NODE_ENV === "development") {
+      console.info(`[DRIP4 Dev SMS] To: ${params.recipient} | ${params.body}`);
+    }
     return { provider: "local_log", status: "logged_local", errorMessage: null };
   }
   try {
@@ -156,8 +202,8 @@ async function deliverViaExternalAdapter(params: {
 }
 
 /**
- * Renders template, persists delivery log, and attempts delivery safely without throwing
- * into critical order/checkout flows.
+ * Renders template, persists delivery log (redacting sensitive secrets/links),
+ * and attempts delivery safely without throwing into critical order/checkout flows.
  */
 export async function sendNotificationEvent(params: {
   eventKey: string;
@@ -171,6 +217,7 @@ export async function sendNotificationEvent(params: {
   ensureSeededOnce();
   const db = getDb();
   const channel = params.channel ?? "email";
+  const sensitive = isSensitiveNotification(params.eventKey, params.variables);
   const tpl = db
     .select()
     .from(notificationTemplates)
@@ -198,6 +245,7 @@ export async function sendNotificationEvent(params: {
     recipient: params.recipient,
     subject,
     body,
+    sensitive,
     forceFailForTest: params.forceFailForTest,
   });
 
@@ -211,7 +259,8 @@ export async function sendNotificationEvent(params: {
       channel,
       recipient: params.recipient,
       subject,
-      bodyPreview: body.slice(0, 1200),
+      bodyPreview: sensitive ? REDACTED_PREVIEW : body.slice(0, 1200),
+      variablesJson: sensitive ? null : JSON.stringify(params.variables),
       provider: delivery.provider,
       status: delivery.status,
       errorMessage: delivery.errorMessage,
@@ -235,17 +284,47 @@ export async function retryNotificationLog(logId: string) {
     .where(eq(notificationLogs.id, logId))
     .get();
   if (!existing) throw new Error("Notification log not found.");
+  if (isSensitiveNotification(existing.eventKey)) {
+    throw new Error("Sensitive security notifications cannot be replayed from logs.");
+  }
+
+  // Re-render full message from live template + stored variables (not truncated bodyPreview)
+  let subject = existing.subject;
+  let body = existing.bodyPreview;
+  if (existing.variablesJson) {
+    try {
+      const vars = JSON.parse(existing.variablesJson) as Record<string, string>;
+      const tpl = db
+        .select()
+        .from(notificationTemplates)
+        .where(
+          and(
+            eq(notificationTemplates.eventKey, existing.eventKey),
+            eq(notificationTemplates.channel, existing.channel),
+          ),
+        )
+        .get();
+      if (tpl) {
+        subject = renderTemplate(tpl.subject, vars);
+        body = renderTemplate(tpl.bodyTemplate, vars);
+      }
+    } catch {
+      // Fallback to stored preview only for legacy rows created before variablesJson existed
+    }
+  }
 
   const delivery = await deliverViaExternalAdapter({
     channel: existing.channel,
     recipient: existing.recipient,
-    subject: existing.subject,
-    body: existing.bodyPreview,
+    subject,
+    body,
   });
   const now = new Date().toISOString();
 
   db.update(notificationLogs)
     .set({
+      subject,
+      bodyPreview: body.slice(0, 1200),
       provider: delivery.provider,
       status: delivery.status,
       errorMessage: delivery.errorMessage,

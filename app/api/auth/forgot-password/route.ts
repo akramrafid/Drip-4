@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       message:
-        "If an account exists for that email, a password reset link has been dispatched (check Admin -> Notifications in local dev mode).",
+        "If we find an account for that email, we will send a link to reset the password.",
     });
   } catch (err) {
     return handleApiError(err);

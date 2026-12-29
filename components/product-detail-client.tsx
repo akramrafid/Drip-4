@@ -374,7 +374,7 @@ export function ProductDetailClient({
                 <h2 className="text-xl font-medium tracking-tight">Customer Reviews</h2>
                 <span className="text-xs text-muted-foreground">
                   {initialReviews.count > 0
-                    ? `${initialReviews.averageRating.toFixed(1)} / 5 from ${initialReviews.count} verified review(s)`
+                    ? `${initialReviews.averageRating.toFixed(1)} / 5 from ${initialReviews.count} ${initialReviews.count === 1 ? "review" : "reviews"}`
                     : "No published reviews yet"}
                 </span>
               </div>

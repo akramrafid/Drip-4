@@ -12,6 +12,7 @@ import {
 import { recordAuditLog } from "@/lib/domain/audit";
 import { ensureSeededOnce, getStoreSettingsMap } from "@/lib/domain/catalog-service";
 import { getTaxConfig } from "@/lib/domain/orders-service";
+import { storeSettingsPatchSchema } from "@/lib/domain/store-settings";
 import {
   assertSameOrigin,
   getClientIp,
@@ -20,7 +21,7 @@ import {
 } from "@/lib/http/request";
 
 const patchSettingsSchema = z.object({
-  store: z.record(z.string(), z.string().max(1000)).optional(),
+  store: storeSettingsPatchSchema.optional(),
   tax: z
     .object({
       enabled: z.boolean(),

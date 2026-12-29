@@ -16,7 +16,16 @@ export class ReviewError extends Error {
 export function listApprovedProductReviews(productId: string) {
   const db = getDb();
   const rows = db
-    .select()
+    .select({
+      id: reviews.id,
+      authorName: reviews.authorName,
+      rating: reviews.rating,
+      title: reviews.title,
+      body: reviews.body,
+      verifiedPurchase: reviews.verifiedPurchase,
+      adminReply: reviews.adminReply,
+      createdAt: reviews.createdAt,
+    })
     .from(reviews)
     .where(and(eq(reviews.productId, productId), eq(reviews.status, "approved")))
     .orderBy(desc(reviews.createdAt))

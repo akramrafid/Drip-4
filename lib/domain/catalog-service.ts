@@ -12,6 +12,8 @@ import {
 } from "@/db/schema";
 import { seedDatabase } from "@/db/seed";
 import type { GarmentKind } from "@/components/ui/product-rail-gallery";
+import { isProductionRuntime } from "@/lib/env";
+import { pickPublicStoreSettings } from "./store-settings";
 import { formatMoneyMinor } from "./money";
 import { getEffectiveProductPriceMinor, getEffectiveVariantPriceMinor } from "./pricing";
 
@@ -61,6 +63,8 @@ export interface HydratedProduct {
 }
 
 export function ensureSeededOnce(): void {
+  // Never auto-seed on a live production request; seeding is an explicit deploy step (`npm run db:seed`).
+  if (isProductionRuntime()) return;
   const db = getDb();
   const hasCat = db.select({ id: categories.id }).from(categories).limit(1).get();
   if (!hasCat) {
@@ -77,6 +81,10 @@ export function getStoreSettingsMap(): Record<string, string> {
     map[r.key] = r.value;
   }
   return map;
+}
+
+export function getPublicStoreSettings(): Record<string, string> {
+  return pickPublicStoreSettings(getStoreSettingsMap());
 }
 
 function hydrateProducts(rows: (typeof products.$inferSelect)[]): HydratedProduct[] {
@@ -261,7 +269,13 @@ export interface UpsertProductInput {
   sideImage?: string | null;
   seoTitle?: string | null;
   seoDescription?: string | null;
-  gallery?: { url: string; alt: string; label?: string | null }[];
+  gallery?: {
+    url: string;
+    alt: string;
+    label?: string | null;
+    width?: number | null;
+    height?: number | null;
+  }[];
   variants?: {
     id?: string;
     sku: string;
@@ -330,6 +344,8 @@ export function createAdminProduct(
           alt: g.alt || input.name,
           label: g.label ?? null,
           kind: "lookbook",
+          width: g.width ?? null,
+          height: g.height ?? null,
           sortOrder: idx + 1,
           createdAt: now,
         })

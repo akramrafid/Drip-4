@@ -28,6 +28,7 @@ import { ensureSeededOnce, getStoreSettingsMap } from "./catalog-service";
 import { dispatchOutboundWebhook } from "./integrations-service";
 import { deductVariantStockWithinTx, restoreVariantStockWithinTx } from "./inventory";
 import { formatMoneyMinor } from "./money";
+import { maskName, maskPhone, normalizeBangladeshPhone } from "./phone";
 import { calculateAuthoritativeTotals, getEffectiveVariantPriceMinor } from "./pricing";
 import {
   applyLoyaltyDeltaWithinTx,
@@ -753,20 +754,53 @@ export function trackOrderByNumberAndPhone(orderNumber: string, phoneOrEmail: st
   if (!order) return null;
 
   const query = phoneOrEmail.trim().toLowerCase();
-  const normalizedPhone = order.customerPhone.replace(/\D/g, "");
-  const queryDigits = query.replace(/\D/g, "");
-  const matchesEmail = order.customerEmail.toLowerCase() === query;
-  const matchesPhone =
-    queryDigits.length >= 6 &&
-    (normalizedPhone.endsWith(queryDigits) || queryDigits.endsWith(normalizedPhone));
+  const savedPhone = normalizeBangladeshPhone(order.customerPhone);
+  const queryPhone = normalizeBangladeshPhone(phoneOrEmail);
+  const matchesEmail =
+    Boolean(order.customerEmail.trim()) && order.customerEmail.trim().toLowerCase() === query;
+  const matchesPhone = Boolean(savedPhone && queryPhone && savedPhone === queryPhone);
 
   if (!matchesEmail && !matchesPhone) return null;
 
   const detail = getOrderDetailById(order.id);
   if (!detail) return null;
+
+  // Return minimized guest tracking data only (no full street address, email, or raw phone)
   return {
-    ...detail,
-    events: detail.events.filter((e) => e.visibleToCustomer),
+    orderNumber: detail.orderNumber,
+    status: detail.status,
+    paymentStatus: detail.paymentStatus,
+    fulfillmentStatus: detail.fulfillmentStatus,
+    paymentMethodName: detail.paymentMethodName,
+    shippingMethodName: detail.shippingMethodName,
+    totalMinor: detail.totalMinor,
+    createdAt: detail.createdAt,
+    maskedCustomerName: maskName(detail.customerName),
+    maskedCustomerPhone: maskPhone(detail.customerPhone),
+    items: detail.items.map((item) => ({
+      id: item.id,
+      productNameSnapshot: item.productNameSnapshot,
+      sizeSnapshot: item.sizeSnapshot,
+      quantity: item.quantity,
+      lineTotalMinor: item.lineTotalMinor,
+    })),
+    shipments: detail.shipments.map((s) => ({
+      id: s.id,
+      courierName: s.courierName,
+      trackingNumber: s.trackingNumber,
+      trackingUrl: s.trackingUrl,
+      status: s.status,
+      dispatchedAt: s.dispatchedAt,
+      deliveredAt: s.deliveredAt,
+    })),
+    events: detail.events
+      .filter((e) => e.visibleToCustomer)
+      .map((e) => ({
+        id: e.id,
+        type: e.type,
+        message: e.message,
+        createdAt: e.createdAt,
+      })),
   };
 }
 

@@ -74,7 +74,16 @@ export async function POST(
 
     return NextResponse.json(
       {
-        review,
+        review: {
+          id: review.id,
+          authorName: review.authorName,
+          rating: review.rating,
+          title: review.title,
+          body: review.body,
+          verifiedPurchase: review.verifiedPurchase,
+          status: review.status,
+          createdAt: review.createdAt,
+        },
         message: "Thank you! Your review has been submitted for moderation.",
       },
       { status: 201 },

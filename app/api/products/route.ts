@@ -1,6 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import {
-  getStoreSettingsMap,
+  getPublicStoreSettings,
   listAllCategories,
   listPublishedProducts,
 } from "@/lib/domain/catalog-service";
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   }
 
   const categories = listAllCategories().filter((c) => c.isVisible);
-  const settings = getStoreSettingsMap();
+  const settings = getPublicStoreSettings();
 
   return NextResponse.json({
     products: items,

@@ -13,6 +13,8 @@ interface TrackedOrder {
   shippingMethodName: string;
   totalMinor: number;
   createdAt: string;
+  maskedCustomerName?: string;
+  maskedCustomerPhone?: string;
   items: {
     id: string;
     productNameSnapshot: string;
@@ -107,7 +109,16 @@ export function OrderTrackClient({ initialOrderNumber = "" }: { initialOrderNumb
       {order && (
         <div className="mt-8 space-y-6 rounded-2xl border border-border p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/70 pb-4">
-            <h2 className="text-xl font-medium">{order.orderNumber}</h2>
+            <div>
+              <h2 className="text-xl font-medium">{order.orderNumber}</h2>
+              {(order.maskedCustomerName || order.maskedCustomerPhone) && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {[order.maskedCustomerName, order.maskedCustomerPhone]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+            </div>
             <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium capitalize">
               {order.status.replace(/_/g, " ")}
             </span>
