@@ -15,10 +15,9 @@ jobs:
     timeout-minutes: 20
 
     env:
+      APP_ENV: test
       AUTH_SECRET: ci-test-only-auth-secret-do-not-use-in-prod-0001
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3100
-      SEED_OWNER_EMAIL: admin@drip4.store
-      SEED_OWNER_PASSWORD: ChangeMe123!
 
     steps:
       - name: Checkout repository
