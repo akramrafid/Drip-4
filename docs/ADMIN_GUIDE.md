@@ -20,6 +20,7 @@ Operate your entire DRIP 4 e-commerce store day to day from **`/admin`** without
 - Every stock mutation is recorded chronologically in **Recent Stock Movements**.
 
 ## 4. Orders, Partial Refunds & Bangladesh Courier Dispatch (`Orders`)
+- The list shows the 50 newest orders. **Load more** under the list adds the next 50. Search, status and the four buttons above the list always look through all orders, not only the ones on the screen. The search finds a part of the order number, name, phone, email or payment reference (`TrxID`).
 - Click any order row to open the Order Workbench:
   - **Status & Payment Verification**: Verify manual bKash/Nagad/Bank `TrxID` references and transition status cleanly.
   - **Bangladesh Courier Adapter Dispatch**: Choose **Steadfast**, **Pathao**, **RedX**, or **Manual Courier** and select Auto, Sandbox Simulation, or Live API mode. Dispatched shipments appear immediately on `/orders/track` and trigger a customer email notification.

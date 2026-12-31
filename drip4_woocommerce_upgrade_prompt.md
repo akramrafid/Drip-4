@@ -356,7 +356,7 @@ Watch the signs, not the number of users.
 | O6 | Send the order details, a payment link or an alert again | No | "Send again" menu | W3 |
 | O7 | Buyer pays an unpaid order later | No | Private pay link | W3 |
 | O8 | Invoice, packing slip, parcel label | Partly: browser print of one invoice | Clean prints, many at once | W3 |
-| O9 | Search, filters, pages, columns | Partly: loads all orders | Fast list, saved views | W0, W3 |
+| O9 | Search, filters, pages, columns | Partly: fast list, 50 orders at a time | More filters, saved views | W3 |
 | O10 | Change many orders at once | No | Confirm, pack, print, export, cancel | W3 |
 | O11 | Export orders | Yes | | |
 | O12 | Where the order came from | No | First and last source of the visit | W3 |

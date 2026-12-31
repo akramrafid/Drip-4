@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `w0-1-follow-ups` (branched from `main`)
+Branch: `w0-2-orders-list` (branched from `w0-1-follow-ups`)
 Last updated: 2027-01-01
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -130,10 +130,19 @@ Last updated: 2027-01-01
 - **Data:** no migration. To go back, switch the branch back.
 - **Verification:** `0` lint errors, `0` type errors, `137/137` Vitest tests across `12` files, build with `69/69` pages, `25/25` browser tests (13 on the computer, 12 on the phone).
 
+### W0.2 — Orders List (`w0-2-orders-list`)
+- **Problem:** the orders screen loaded every order with all its items. Measured on the old code with 45,000 orders: 5.2 seconds and 83.7 MB each time the screen opened. One search took 0.4 seconds, and every typed letter started one.
+- **Server** (`GET /api/admin/orders`): status, the three work lists and the search run in SQL. An answer has 50 orders, newest first, and `hasMore`. `?before=<id of the last order>` gives the next 50, by `(created_at, id)`, so no order is skipped or shown twice when a new one arrives. A row has only what the table shows: no address, no email, no secret hashes. The pieces of all 50 orders come from one query.
+- **Screen:** "Load more" under the list; a failed load says so and has "Try again" (before: "No orders match this view"). After a change in an order the list keeps the orders that were loaded.
+- **Now, with 45,000 orders on the built shop:** 3 to 7 ms and 16 KB for each view. The search reads all orders and takes about 43 ms; a text index comes with Postgres (W1.2).
+- **Data:** migration `0008` only adds 4 indexes on `orders` (0.2 seconds with 45,000 orders). To go back, switch the branch back; the indexes do no harm.
+- **Not in this task:** the address in the browser does not change yet with the filter or the open order (Section 7, rule 8). It belongs to the new admin menu.
+- **Verification:** `0` lint errors, `0` type errors, `153/153` Vitest tests across `13` files, build with `69/69` pages, `27/27` browser tests (14 on the computer, 13 on the phone).
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
-- **W0.2 — Orders list** of the upgrade plan, on a new branch, when the owner says so.
+- **W0.3 — COD check** of the upgrade plan, on a new branch, when the owner says so.
 - **Phase 7 — Admin Work the Staff Need Every Day** (`phase-7-admin`: tasks 7.1–7.12).

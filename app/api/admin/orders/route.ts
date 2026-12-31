@@ -1,8 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { orderItems, orders } from "@/db/schema";
+import { orderItems, orders, type OrderStatus } from "@/db/schema";
 import { recordAuditLog } from "@/lib/domain/audit";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
 import { placeOrder } from "@/lib/domain/orders-service";
@@ -48,6 +48,21 @@ const manualOrderSchema = z.object({
   }),
 });
 
+/** Orders in one answer. `?before=<id of the last one>` gives the next, older ones. */
+const PAGE_SIZE = 50;
+
+const WORK_LISTS = new Map([
+  [
+    "payments_to_check",
+    and(
+      eq(orders.paymentStatus, "pending_verification"),
+      notInArray(orders.status, ["cancelled", "refunded"]),
+    ),
+  ],
+  ["cod_waiting", and(eq(orders.paymentMethodCode, "cod"), eq(orders.status, "on_hold"))],
+  ["refund_needed", eq(orders.needsRefundReview, true)],
+]);
+
 export async function GET(request: Request) {
   await connection();
   try {
@@ -56,39 +71,62 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status")?.trim() || "all";
     const queue = searchParams.get("queue")?.trim() || "all";
-    const q = searchParams.get("q")?.trim().toLowerCase() || "";
+    const q = searchParams.get("q")?.trim() || "";
+    const before = searchParams.get("before") || "";
 
     const db = getDb();
-    let rows = db.select().from(orders).orderBy(desc(orders.createdAt)).all();
-    if (status !== "all") {
-      rows = rows.filter((o) => o.status === status);
-    }
-    if (queue === "payments_to_check") {
-      rows = rows.filter(
-        (o) =>
-          o.paymentStatus === "pending_verification" &&
-          o.status !== "cancelled" &&
-          o.status !== "refunded",
-      );
-    } else if (queue === "cod_waiting") {
-      rows = rows.filter((o) => o.paymentMethodCode === "cod" && o.status === "on_hold");
-    } else if (queue === "refund_needed") {
-      rows = rows.filter((o) => Boolean(o.needsRefundReview));
-    }
-    if (q) {
-      rows = rows.filter((o) =>
-        `${o.orderNumber} ${o.customerName} ${o.customerEmail} ${o.customerPhone} ${o.paymentReference ?? ""}`
-          .toLowerCase()
-          .includes(q),
-      );
-    }
+    const rows = db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        customerName: orders.customerName,
+        customerPhone: orders.customerPhone,
+        status: orders.status,
+        paymentStatus: orders.paymentStatus,
+        fulfillmentStatus: orders.fulfillmentStatus,
+        paymentMethodName: orders.paymentMethodName,
+        paymentReference: orders.paymentReference,
+        totalMinor: orders.totalMinor,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(
+        and(
+          status === "all" ? undefined : eq(orders.status, status as OrderStatus),
+          WORK_LISTS.get(queue),
+          // shortcut: the search reads every order (35 ms with 45,000), a text index comes with Postgres (W1.2)
+          q
+            ? sql`instr(lower(${orders.orderNumber} || ' ' || ${orders.customerName} || ' ' || ${orders.customerEmail} || ' ' || ${orders.customerPhone} || ' ' || coalesce(${orders.paymentReference}, '')), lower(${q})) > 0`
+            : undefined,
+          before
+            ? sql`(${orders.createdAt}, ${orders.id}) < (select created_at, id from orders where id = ${before})`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(orders.createdAt), desc(orders.id))
+      .limit(PAGE_SIZE + 1) // One more tells whether there is a next page.
+      .all();
 
-    const enriched = rows.map((o) => {
-      const items = db.select().from(orderItems).where(eq(orderItems.orderId, o.id)).all();
-      return { ...o, itemCount: items.reduce((s, i) => s + i.quantity, 0), items };
+    const page = rows.slice(0, PAGE_SIZE);
+    const pieces = new Map(
+      db
+        .select({ orderId: orderItems.orderId, count: sql<number>`sum(${orderItems.quantity})` })
+        .from(orderItems)
+        .where(
+          inArray(
+            orderItems.orderId,
+            page.map((o) => o.id),
+          ),
+        )
+        .groupBy(orderItems.orderId)
+        .all()
+        .map((row) => [row.orderId, row.count]),
+    );
+
+    return NextResponse.json({
+      orders: page.map((o) => ({ ...o, itemCount: pieces.get(o.id) ?? 0 })),
+      hasMore: rows.length > PAGE_SIZE,
     });
-
-    return NextResponse.json({ orders: enriched });
   } catch (err) {
     return handleApiError(err);
   }

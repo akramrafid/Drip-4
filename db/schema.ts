@@ -436,6 +436,15 @@ export const orders = sqliteTable(
     uniqueIndex("orders_payment_ref_unique").on(table.paymentMethodCode, table.paymentReference),
     index("orders_user_id_idx").on(table.userId),
     index("orders_status_idx").on(table.status),
+    // The admin list, newest first: all orders, and one index for each filter.
+    index("orders_created_idx").on(table.createdAt, table.id),
+    index("orders_status_created_idx").on(table.status, table.createdAt, table.id),
+    index("orders_payment_status_created_idx").on(table.paymentStatus, table.createdAt, table.id),
+    index("orders_refund_review_created_idx").on(
+      table.needsRefundReview,
+      table.createdAt,
+      table.id,
+    ),
   ],
 );
 

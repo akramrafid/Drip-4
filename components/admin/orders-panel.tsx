@@ -29,24 +29,31 @@ interface OrderListItem {
   id: string;
   orderNumber: string;
   customerName: string;
-  customerEmail: string;
   customerPhone: string;
   status: string;
   paymentStatus: string;
   fulfillmentStatus: string;
-  paymentMethodCode?: string;
   paymentMethodName: string;
   paymentReference: string | null;
-  paymentSenderLast4?: string | null;
-  needsRefundReview?: boolean;
-  codConfirmedAt?: string | null;
-  shippingMethodName: string;
   totalMinor: number;
   itemCount: number;
   createdAt: string;
 }
 
-interface OrderDetail extends OrderListItem {
+interface OrderList {
+  /** The filters that these orders match. */
+  filters: string;
+  orders: OrderListItem[];
+  hasMore: boolean;
+}
+
+interface OrderDetail extends Omit<OrderListItem, "itemCount"> {
+  customerEmail: string;
+  paymentMethodCode?: string;
+  paymentSenderLast4?: string | null;
+  needsRefundReview?: boolean;
+  codConfirmedAt?: string | null;
+  shippingMethodName: string;
   subtotalMinor: number;
   discountMinor: number;
   loyaltyDiscountMinor?: number;
@@ -107,6 +114,28 @@ interface PhoneHistorySummary {
   blockReason: string | null;
 }
 
+/** One page of orders, newest first, all older than `before`. Null when it did not load. */
+async function fetchPage(filters: string, before?: string): Promise<OrderList | null> {
+  const params = new URLSearchParams(filters);
+  if (before) params.set("before", before);
+  try {
+    const res = await fetch(`/api/admin/orders?${params}`, { cache: "no-store" });
+    return res.ok ? { filters, ...(await res.json()) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The list from the newest order on, until `atLeast()` orders are there or none are left. */
+async function fetchOrders(filters: string, atLeast: () => number): Promise<OrderList | null> {
+  let list = await fetchPage(filters);
+  while (list?.hasMore && list.orders.length < atLeast()) {
+    const next = await fetchPage(filters, list.orders.at(-1)?.id);
+    list = next && { ...next, orders: [...list.orders, ...next.orders] };
+  }
+  return list;
+}
+
 export function AdminOrdersPanel({
   canWrite,
   canRefund,
@@ -115,13 +144,15 @@ export function AdminOrdersPanel({
   canRefund: boolean;
 }) {
   const { theme } = useAdminTheme();
-  const [orders, setOrders] = React.useState<OrderListItem[]>([]);
+  const [list, setList] = React.useState<OrderList | null>(null);
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [queueFilter, setQueueFilter] = React.useState<
     "all" | "payments_to_check" | "cod_waiting" | "refund_needed"
   >("all");
   const [query, setQuery] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
+  const [reloads, setReloads] = React.useState(0);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
   const [selected, setSelected] = React.useState<OrderDetail | null>(null);
   const [phoneHistory, setPhoneHistory] = React.useState<PhoneHistorySummary | null>(null);
   const [blockReason, setBlockReason] = React.useState("");
@@ -143,43 +174,57 @@ export function AdminOrdersPanel({
   const [courierProvider, setCourierProvider] = React.useState<"steadfast" | "pathao" | "redx" | "manual">("steadfast");
   const [courierMode, setCourierMode] = React.useState<"auto" | "sandbox" | "live">("auto");
 
-  const loadOrders = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      if (statusFilter !== "all") qs.set("status", statusFilter);
-      if (queueFilter !== "all") qs.set("queue", queueFilter);
-      if (query.trim()) qs.set("q", query.trim());
-      const res = await fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setOrders(data.orders ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, queueFilter, query]);
+  const params = new URLSearchParams();
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  if (queueFilter !== "all") params.set("queue", queueFilter);
+  if (query.trim()) params.set("q", query.trim());
+  const filters = params.toString();
+  const typingPause = params.has("q") ? 160 : 0;
 
+  // What is on the screen now, for an answer that comes late.
+  const onScreen = React.useRef({ filters, list });
+  React.useEffect(() => {
+    onScreen.current = { filters, list };
+  }, [filters, list]);
+
+  // Other filters start with the newest orders. A reload reads as many orders as are on the screen by then.
   React.useEffect(() => {
     let active = true;
-    const qs = new URLSearchParams();
-    if (statusFilter !== "all") qs.set("status", statusFilter);
-    if (queueFilter !== "all") qs.set("queue", queueFilter);
-    if (query.trim()) qs.set("q", query.trim());
-    fetch(`/api/admin/orders?${qs.toString()}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active) return;
-        if (data) setOrders(data.orders ?? []);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
+    const rowsOnScreen = () => {
+      const now = onScreen.current.list;
+      return now?.filters === filters ? now.orders.length : 0;
+    };
+    const timer = window.setTimeout(async () => {
+      const fresh = await fetchOrders(filters, rowsOnScreen);
+      if (!active) return;
+      if (fresh) setList(fresh);
+      setFailed(!fresh);
+    }, typingPause);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [statusFilter, queueFilter, query]);
+  }, [filters, typingPause, reloads]);
+
+  const loadOrders = () => {
+    setFailed(false);
+    setReloads((count) => count + 1);
+  };
+
+  const cannotLoadMore = loadingMore || list?.filters !== filters;
+  const loadMore = async () => {
+    if (!list || cannotLoadMore) return;
+    setFailed(false);
+    setLoadingMore(true);
+    const next = await fetchPage(filters, list.orders.at(-1)?.id);
+    setLoadingMore(false);
+    if (onScreen.current.filters !== filters) return;
+    if (!next) return setFailed(true);
+    // After a reload these orders may no longer fit under the list.
+    setList((now) =>
+      now === list ? { ...next, orders: [...list.orders, ...next.orders] } : now,
+    );
+  };
 
   const openOrder = async (id: string) => {
     setNotice(null);
@@ -238,7 +283,7 @@ export function AdminOrdersPanel({
       setCourierName("");
       setTrackingNumber("");
       setNotice("Order updated and audit logged.");
-      await loadOrders();
+      loadOrders();
     } finally {
       setSaving(false);
     }
@@ -299,9 +344,9 @@ export function AdminOrdersPanel({
         ))}
       </div>
 
-      {loading ? (
-        <AdminSkeletonTable rows={5} />
-      ) : orders.length === 0 ? (
+      {!list || (list.orders.length === 0 && list.filters !== filters) ? (
+        !failed && <AdminSkeletonTable rows={5} />
+      ) : list.orders.length === 0 ? (
         <AdminEmptyState
           icon={<ShoppingBag className="size-5" />}
           title="No orders match this view"
@@ -321,7 +366,7 @@ export function AdminOrdersPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/75">
-              {orders.map((o) => (
+              {list.orders.map((o) => (
                 <tr
                   key={o.id}
                   onClick={() => void openOrder(o.id)}
@@ -362,6 +407,31 @@ export function AdminOrdersPanel({
         </div>
       )}
 
+      {failed && (
+        <AdminNotice tone="danger">
+          The orders did not load.{" "}
+          <button type="button" onClick={loadOrders} className="underline">
+            Try again
+          </button>
+        </AdminNotice>
+      )}
+
+      {list && list.orders.length > 0 && (
+        <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
+          <span role="status">{list.orders.length} shown</span>
+          {list.hasMore && (
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              aria-disabled={cannotLoadMore} // Not `disabled`: the button would lose the keyboard focus.
+              className={`${adminBtnSecondary} aria-disabled:pointer-events-none aria-disabled:opacity-45`}
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Slide-over Order Workbench + Printable Invoice */}
       {selected &&
         createPortal(
@@ -390,6 +460,7 @@ export function AdminOrdersPanel({
                   <button
                     type="button"
                     onClick={() => setSelected(null)}
+                    aria-label="Close order"
                     className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground print:hidden"
                   >
                     <X className="size-4" />
@@ -460,7 +531,7 @@ export function AdminOrdersPanel({
                                 setNextStatus(data.order.status);
                                 setNextPayment(data.order.paymentStatus);
                                 setNotice("Payment approved and buyer notified.");
-                                await loadOrders();
+                                loadOrders();
                               }
                             } finally {
                               setSaving(false);
@@ -494,7 +565,7 @@ export function AdminOrdersPanel({
                                 setNextPayment(data.order.paymentStatus);
                                 setNextFulfillment(data.order.fulfillmentStatus);
                                 setNotice("Payment rejected, stock restored, and buyer notified.");
-                                await loadOrders();
+                                loadOrders();
                               }
                             } finally {
                               setSaving(false);
@@ -540,7 +611,7 @@ export function AdminOrdersPanel({
                               setSelected(data.order);
                               setNextStatus(data.order.status);
                               setNotice("COD order confirmed and buyer notified.");
-                              await loadOrders();
+                              loadOrders();
                             }
                           } finally {
                             setSaving(false);
@@ -876,7 +947,7 @@ export function AdminOrdersPanel({
                                 ? `Parcel submitted (${data.dispatchMode}) — Tracking needs checking.`
                                 : `Dispatched (${data.dispatchMode}) — Tracking: ${data.shipment?.trackingNumber}`,
                             );
-                            await loadOrders();
+                            loadOrders();
                           }
                         } finally {
                           setSaving(false);
@@ -956,7 +1027,7 @@ export function AdminOrdersPanel({
                             setRefundAmountBdt("");
                             setRefundReason("");
                             setNotice("Refund recorded in ledger & customer notified.");
-                            await loadOrders();
+                            loadOrders();
                           }
                         } finally {
                           setSaving(false);
