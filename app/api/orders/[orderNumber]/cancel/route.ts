@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
 import {
   cancelOrderByShopper,
   getOrderByNumberAndAccessKey,
 } from "@/lib/domain/orders-service";
-import { assertSameOrigin, getClientIp, handleApiError } from "@/lib/http/request";
+import { takeLimit } from "@/lib/http/rate-limit";
+import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
 const schema = z.object({
   key: z.string().min(16),
@@ -18,14 +18,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`guest_cancel:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "track", "cancel");
 
     const { orderNumber } = await context.params;
     const body = schema.parse(await request.json());

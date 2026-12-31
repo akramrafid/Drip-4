@@ -336,13 +336,21 @@ export function toggleGiftCardActive(id: string, isActive: boolean) {
   return { ...existing, isActive, updatedAt: now };
 }
 
+/** The card with this code, also when it is switched off, expired or empty. */
+export function findGiftCard(code: string): typeof giftCards.$inferSelect | undefined {
+  return getDb()
+    .select()
+    .from(giftCards)
+    .where(eq(giftCards.code, code.trim().toUpperCase()))
+    .get();
+}
+
 export function validateGiftCardForCheckout(code: string, now = new Date()) {
   if (!isFeatureEnabled("gift_cards_enabled", true)) {
     throw new PromotionError("Gift cards are currently disabled.", 400);
   }
-  const db = getDb();
   const normalized = code.trim().toUpperCase();
-  const card = db.select().from(giftCards).where(eq(giftCards.code, normalized)).get();
+  const card = findGiftCard(code);
   if (!card || !card.isActive) {
     throw new PromotionError(`Gift card "${normalized}" is invalid or inactive.`, 400);
   }

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { eq, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { getDb, getSqlite } from "@/db";
 import {
   addresses,
@@ -9,11 +9,14 @@ import {
   rateLimits,
   reviews,
   sessions,
+  storeSettings,
   users,
   wishlists,
   type UserRole,
 } from "@/db/schema";
+import { limitText } from "@/lib/copy/limits";
 import { getAuthSecret } from "@/lib/env";
+import { LIMIT_SETTINGS, parseLimit, type LimitKey } from "./limit-settings";
 import { hashPassword, verifyPassword } from "./password";
 import { hasPermission, isStaffRole, type Permission } from "./rbac";
 import { verifyTotpCode } from "./totp";
@@ -22,7 +25,6 @@ export const SESSION_COOKIE_NAME = "drip4_session";
 export const GUEST_CART_COOKIE_NAME = "drip4_cart";
 export const FORBIDDEN_DEFAULT_PASSWORD = "ChangeMe123!";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const LOCKOUT_THRESHOLD = 5;
 
 export interface AuthUser {
   id: string;
@@ -43,7 +45,7 @@ export class AuthError extends Error {
   }
 }
 
-function hashToken(rawToken: string): string {
+export function hashToken(rawToken: string): string {
   return crypto.createHmac("sha256", getAuthSecret()).update(rawToken).digest("hex");
 }
 
@@ -118,29 +120,31 @@ export function registerUser(input: {
   };
 }
 
-function recordFailedLoginAttempt(userId: string, currentFailures: number): number {
-  const db = getDb();
-  const nextFailures = currentFailures + 1;
+type LockState = Pick<typeof users.$inferSelect, "id" | "failedLogins" | "lockedUntil">;
+
+function refuseWhileLocked(user: LockState): void {
+  const waitSec = Math.ceil((Date.parse(user.lockedUntil ?? "") - Date.now()) / 1000);
+  if (waitSec > 0) throw new AuthError(limitText("signIn", waitSec), 429);
+}
+
+/** Counts a wrong password or code, and locks the account at the limit. After the wait the count starts again. */
+function countWrongTry(user: LockState): void {
+  const wrongTries = (user.lockedUntil ? 0 : user.failedLogins) + 1;
+  const isLocked = wrongTries >= getLimit("limit_signin_tries");
+  const waitSec = getLimit("limit_signin_wait_minutes") * 60;
   const nowMs = Date.now();
-  let lockedUntil: string | null = null;
-  let retryAfterSec = 0;
 
-  if (nextFailures >= LOCKOUT_THRESHOLD) {
-    // Progressive backoff: 60s, 120s, 240s, 480s ... capped at 1 hour
-    retryAfterSec = Math.min(3600, 60 * Math.pow(2, nextFailures - LOCKOUT_THRESHOLD));
-    lockedUntil = new Date(nowMs + retryAfterSec * 1000).toISOString();
-  }
-
-  db.update(users)
+  getDb()
+    .update(users)
     .set({
-      failedLogins: nextFailures,
-      lockedUntil,
+      failedLogins: wrongTries,
+      lockedUntil: isLocked ? new Date(nowMs + waitSec * 1000).toISOString() : null,
       updatedAt: new Date(nowMs).toISOString(),
     })
-    .where(eq(users.id, userId))
+    .where(eq(users.id, user.id))
     .run();
 
-  return retryAfterSec;
+  if (isLocked) throw new AuthError(limitText("signIn", waitSec), 429);
 }
 
 export function authenticateUser(
@@ -160,25 +164,10 @@ export function authenticateUser(
     throw new AuthError("Invalid email or password.", 401);
   }
 
-  if (row.lockedUntil) {
-    const unlockAt = new Date(row.lockedUntil).getTime();
-    if (unlockAt > Date.now()) {
-      const waitSec = Math.max(1, Math.ceil((unlockAt - Date.now()) / 1000));
-      throw new AuthError(
-        `Account temporarily locked after repeated failed attempts. Try again in ${waitSec}s.`,
-        429,
-      );
-    }
-  }
+  refuseWhileLocked(row);
 
   if (!verifyPassword(password, row.passwordHash)) {
-    const waitSec = recordFailedLoginAttempt(row.id, row.failedLogins ?? 0);
-    if (waitSec > 0) {
-      throw new AuthError(
-        `Too many failed login attempts. Try again in ${waitSec}s.`,
-        429,
-      );
-    }
+    countWrongTry(row);
     throw new AuthError("Invalid email or password.", 401);
   }
 
@@ -187,13 +176,7 @@ export function authenticateUser(
       throw new AuthError("MFA_REQUIRED", 401);
     }
     if (!verifyTotpCode(row.totpSecret, totpCode.trim())) {
-      const waitSec = recordFailedLoginAttempt(row.id, row.failedLogins ?? 0);
-      if (waitSec > 0) {
-        throw new AuthError(
-          `Too many invalid authenticator attempts. Try again in ${waitSec}s.`,
-          429,
-        );
-      }
+      countWrongTry(row);
       throw new AuthError("Invalid 6-digit authenticator code.", 401);
     }
   }
@@ -231,7 +214,9 @@ export function changeUserPassword(
   if (!row || !row.isActive) {
     throw new AuthError("Account not found.", 404);
   }
+  refuseWhileLocked(row);
   if (!verifyPassword(currentPassword, row.passwordHash)) {
+    countWrongTry(row);
     throw new AuthError("Current password is incorrect.", 400);
   }
   if (isStaffRole(row.role)) {
@@ -450,9 +435,20 @@ export function assertPermission(user: AuthUser | null, permission: Permission):
   return user;
 }
 
+/** The number that staff saved for this limit, or the standard one. */
+export function getLimit(key: LimitKey): number {
+  const saved = getDb()
+    .select({ value: storeSettings.value })
+    .from(storeSettings)
+    .where(eq(storeSettings.key, key))
+    .get();
+  return parseLimit(key, saved?.value) ?? LIMIT_SETTINGS[key].standard;
+}
+
 /**
  * Persistent SQLite-backed fixed-window rate limiter.
  * Survives server restarts so rotating headers or rebooting cannot bypass limits.
+ * Routes use takeLimit() from lib/http/rate-limit.ts, which knows who is asking.
  */
 export function checkRateLimit(
   bucketKey: string,
@@ -506,6 +502,15 @@ export function checkRateLimit(
       return { allowed: true, retryAfterSec: 0 };
     })
     .immediate();
+}
+
+/** Takes one off each count, for a request that in the end did not do what was counted. */
+export function giveBackRateLimit(bucketKeys: string[]): void {
+  getDb()
+    .update(rateLimits)
+    .set({ count: sql`${rateLimits.count} - 1` })
+    .where(and(inArray(rateLimits.key, bucketKeys), gt(rateLimits.count, 0)))
+    .run();
 }
 
 export function resetRateLimitsForTests(): void {

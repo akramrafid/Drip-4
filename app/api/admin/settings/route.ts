@@ -14,6 +14,7 @@ import { ensureSeededOnce, getStoreSettingsMap } from "@/lib/domain/catalog-serv
 import { getTaxConfig, OrderError } from "@/lib/domain/orders-service";
 import { isManualPaymentMethodReady } from "@/lib/domain/payments-config";
 import { storeSettingsPatchSchema } from "@/lib/domain/store-settings";
+import { getAddressHeader } from "@/lib/env";
 import {
   assertSameOrigin,
   getClientIp,
@@ -106,6 +107,7 @@ export async function GET() {
             process.env.SSLCOMMERZ_STORE_PASSWD?.trim(),
         ),
       },
+      shopperAddressKnown: getAddressHeader() !== null,
     });
   } catch (err) {
     return handleApiError(err);

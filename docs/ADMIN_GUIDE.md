@@ -50,4 +50,6 @@ Operate your entire DRIP 4 e-commerce store day to day from **`/admin`** without
 
 ## 10. Store Settings, Theme Presets & Staff RBAC (`Store Settings`, `Staff & Audit`)
 - Customize homepage hero copy, announcement bar, **Storefront Theme Preset** (`Gallery White`, `Warm Paper`, `Obsidian Dark`), return window days, reservation TTL, loyalty earn rate, shipping zones, tax/VAT, and payment instructions.
+- **Limits per Shopper** (last card of `Store Settings`): how often one shopper may order, ask for a code, change the bag, look up an order or send a form. Every shopper has their own count. Raise a number before a campaign day and press **Save all settings**: it works at once. Each field shows its standard number, so you can always go back.
+- After 5 wrong passwords an account is locked for 15 minutes. Waiting is enough, nobody has to unlock it. A password reset link opens it at once. Both numbers are in the same card.
 - Manage least-privilege staff accounts (`owner`, `admin`, `store_manager`, `order_manager`, `inventory_staff`) and inspect the full chronological **Audit Log**.

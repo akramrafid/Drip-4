@@ -111,6 +111,10 @@ export function CheckoutClient() {
   const [promoMsg, setPromoMsg] = React.useState<string | null>(null);
   const [promoError, setPromoError] = React.useState<string | null>(null);
   const [quoting, setQuoting] = React.useState(false);
+  // The choice whose price check a limit refused, and what to tell the shopper.
+  const [quoteRefusal, setQuoteRefusal] = React.useState<{ key: string; text: string } | null>(
+    null,
+  );
   const quoteSeqRef = React.useRef(0);
 
   const [submitting, setSubmitting] = React.useState(false);
@@ -303,7 +307,8 @@ export function CheckoutClient() {
         coupon: appliedCoupon ?? "",
         giftCard: appliedGiftCard ?? "",
         loyaltyPts: loyaltyPointsInput,
-        email: customerEmail.trim().toLowerCase(),
+        // Only a coupon needs the email. Without one, typing it must not ask for a price at every letter.
+        email: appliedCoupon ? customerEmail.trim().toLowerCase() : "",
       }),
     [
       bagSignature,
@@ -342,7 +347,7 @@ export function CheckoutClient() {
         coupon: couponToTry ?? "",
         giftCard: giftToTry ?? "",
         loyaltyPts: ptsToTry,
-        email: customerEmail.trim().toLowerCase(),
+        email: couponToTry ? customerEmail.trim().toLowerCase() : "",
       });
       const seq = ++quoteSeqRef.current;
       setQuoting(true);
@@ -364,10 +369,16 @@ export function CheckoutClient() {
         });
         const data = await res.json();
         if (seq !== quoteSeqRef.current) return;
+        if (res.status === 429 && !opts) {
+          setQuoteRefusal({ key: targetKey, text: data.error });
+          return;
+        }
         if (!res.ok) {
+          if (!opts) setQuoteRefusal(null);
           setPromoError(data.error || "Could not update quote.");
           return;
         }
+        setQuoteRefusal(null);
         const appliedKey = JSON.stringify({
           bagSignature,
           deliveryMode: modeToUse,
@@ -376,7 +387,7 @@ export function CheckoutClient() {
           coupon: data.couponCodeApplied ?? "",
           giftCard: data.giftCardCodeApplied ?? "",
           loyaltyPts: data.loyaltyPointsApplied ?? ptsToTry,
-          email: customerEmail.trim().toLowerCase(),
+          email: data.couponCodeApplied ? customerEmail.trim().toLowerCase() : "",
         });
         setQuoteState({
           key: appliedKey || targetKey,
@@ -409,14 +420,31 @@ export function CheckoutClient() {
     ],
   );
 
+  const isQuoteRefused = quoteRefusal?.key === currentQuoteKey;
   React.useEffect(() => {
     if (!cart || cart.items.length === 0 || zones.length === 0) return;
-    if (quoteState?.key === currentQuoteKey) return;
+    if (quoteState?.key === currentQuoteKey || isQuoteRefused) return;
     const timer = window.setTimeout(() => {
       void requestAuthoritativeQuote();
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [cart, zones.length, currentQuoteKey, quoteState?.key, requestAuthoritativeQuote]);
+  }, [
+    cart,
+    zones.length,
+    currentQuoteKey,
+    quoteState?.key,
+    isQuoteRefused,
+    requestAuthoritativeQuote,
+  ]);
+
+  // A refused check asks again by itself, or the order button would wait for ever.
+  // Not while a button's own request is on its way: that answer would get lost.
+  const askAgain = React.useEffectEvent(() => void requestAuthoritativeQuote());
+  React.useEffect(() => {
+    if (!isQuoteRefused || quoting) return;
+    const timer = window.setTimeout(() => askAgain(), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [isQuoteRefused, quoting]);
 
   const fallbackPreviewTotals = React.useMemo(() => {
     if (!cart || cart.items.length === 0 || !selectedZone) return null;
@@ -435,6 +463,7 @@ export function CheckoutClient() {
     }
   }, [cart, selectedZone, tax]);
 
+  const quoteError = promoError ?? (isQuoteRefused ? quoteRefusal.text : null);
   const quoteIsFresh = quoteState !== null && quoteState.key === currentQuoteKey;
   const activeTotals = quoteIsFresh ? quoteState.totals : fallbackPreviewTotals;
 
@@ -1156,11 +1185,16 @@ export function CheckoutClient() {
                   </div>
                 </div>
               )}
-
-              {promoError && <p className="text-xs text-destructive">{promoError}</p>}
-              {promoMsg && !promoError && <p className="text-xs text-foreground">{promoMsg}</p>}
             </div>
           </details>
+
+          {/* Outside the closed part above, so a refused price check is always seen. */}
+          {quoteError && (
+            <p role="alert" className="mt-3 text-xs text-destructive">
+              {quoteError}
+            </p>
+          )}
+          {promoMsg && !quoteError && <p className="mt-3 text-xs text-foreground">{promoMsg}</p>}
 
           {activeTotals && (
             <dl className="mt-5 space-y-2 border-t border-border/70 pt-4 text-sm">

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
 import { getHydratedCart, getOrCreateCart } from "@/lib/domain/cart-service";
 import { quoteCheckout } from "@/lib/domain/orders-service";
+import { limitGiftCardGuesses, takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
-  getClientIp,
   getCurrentUser,
   getGuestCartToken,
   handleApiError,
@@ -35,14 +34,7 @@ const quoteSchema = z.object({
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`checkout_quote:${ip}`, 60, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many price checks. Retry in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "bag", "quote");
     const body = quoteSchema.parse(await request.json());
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();
@@ -53,6 +45,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Your bag is empty." }, { status: 400 });
     }
 
+    await limitGiftCardGuesses(request, body.giftCardCode);
     const quote = quoteCheckout({
       items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
       shippingZoneId: body.shippingZoneId,

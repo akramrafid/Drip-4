@@ -13,6 +13,7 @@ import {
   Sparkles,
   Truck,
 } from "lucide-react";
+import { NEW_SMS_CODE } from "@/lib/copy/limits";
 import { formatMoneyMinor } from "@/lib/domain/money";
 
 interface OrderDetailView {
@@ -182,10 +183,11 @@ export function OrderConfirmationClient({
         },
       );
       const data = await res.json();
+      // Refused after several codes: one of them is on the phone, so the field must be there for it.
+      if (res.ok || res.status === 429) setOtpSent(true);
       if (!res.ok) {
         setOtpMsg(data.error || "Could not send code.");
       } else {
-        setOtpSent(true);
         setOtpMsg(`A 6-digit confirmation code was sent via SMS to ${initialOrder.customerPhone}.`);
       }
     } finally {
@@ -364,6 +366,14 @@ export function OrderConfirmationClient({
                           className="h-9 rounded-full bg-foreground px-4 text-xs font-medium text-background disabled:opacity-50"
                         >
                           Verify & Confirm
+                        </button>
+                        <button
+                          type="button"
+                          disabled={otpBusy}
+                          onClick={() => void handleSendOtp()}
+                          className="h-9 px-2 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+                        >
+                          {NEW_SMS_CODE}
                         </button>
                       </form>
                     )}

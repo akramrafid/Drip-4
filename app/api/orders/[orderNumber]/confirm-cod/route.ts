@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
-import { issueCodOtp, verifyCodOtp } from "@/lib/domain/cod-service";
+import { limitText } from "@/lib/copy/limits";
+import { AuthError, checkRateLimit, getLimit } from "@/lib/domain/auth";
+import { CodError, issueCodOtp, verifyCodOtp } from "@/lib/domain/cod-service";
 import { getOrderByNumberAndAccessKey } from "@/lib/domain/orders-service";
-import { assertSameOrigin, getClientIp, handleApiError } from "@/lib/http/request";
+import { takeLimit } from "@/lib/http/rate-limit";
+import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
 const schema = z.object({
   key: z.string().min(16),
@@ -17,14 +19,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`cod_otp:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "track", "confirm_cod");
 
     const { orderNumber } = await context.params;
     const body = schema.parse(await request.json());
@@ -34,13 +29,25 @@ export async function POST(
     }
 
     if (body.action === "send_otp") {
-      const issued = await issueCodOtp(order.id);
+      const giveBack = await takeLimit(request, "code", "cod_code", order.customerPhone);
+      const issued = await issueCodOtp(order.id).catch((err: unknown) => {
+        // Refused before a new code was saved. After that it counts, because a new code gives new tries.
+        if (err instanceof CodError) giveBack();
+        throw err;
+      });
       return NextResponse.json({ ok: true, expiresAt: issued.expiresAt });
     }
 
     if (!body.code?.trim()) {
       return NextResponse.json({ error: "Enter the 6-digit SMS code." }, { status: 400 });
     }
+    const tries = checkRateLimit(
+      // The end time is different for every code, so a new code gives new tries.
+      `cod_code_try:${order.id}:${order.codOtpExpiresAt}`,
+      getLimit("limit_signin_tries"),
+      getLimit("limit_signin_wait_minutes") * 60_000,
+    );
+    if (!tries.allowed) throw new AuthError(limitText("wrongCode", tries.retryAfterSec), 429);
     const result = verifyCodOtp({ orderId: order.id, code: body.code });
     return NextResponse.json({ ok: true, status: result.order.status });
   } catch (err) {

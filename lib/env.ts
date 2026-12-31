@@ -127,6 +127,11 @@ export function getSiteUrl(): string {
   return resolveEffectiveSiteUrl(process.env) || "http://localhost:3000";
 }
 
-export function isTrustProxyEnabled(): boolean {
-  return process.env.TRUST_PROXY === "true";
+/**
+ * The request header in which this host itself writes the shopper's network address.
+ * Null when there is none: a caller can put anything in every other header.
+ */
+export function getAddressHeader(): string | null {
+  if (process.env.VERCEL) return "x-vercel-forwarded-for";
+  return process.env.TRUST_PROXY === "true" ? "x-forwarded-for" : null;
 }

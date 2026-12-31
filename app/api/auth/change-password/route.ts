@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordAuditLog } from "@/lib/domain/audit";
-import { changeUserPassword, checkRateLimit, createSession } from "@/lib/domain/auth";
+import { changeUserPassword, createSession } from "@/lib/domain/auth";
+import { takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
   getClientIp,
@@ -19,13 +20,7 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`chpwd:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many attempts. Retry in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "signIn", "change_password");
 
     const user = await requireAuth();
     const body = schema.parse(await request.json());

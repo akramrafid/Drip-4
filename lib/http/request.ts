@@ -17,7 +17,7 @@ import { PaymentError } from "@/lib/adapters/payments";
 import { PromotionError } from "@/lib/domain/promotions-service";
 import { ReviewError } from "@/lib/domain/reviews-service";
 import type { Permission } from "@/lib/domain/rbac";
-import { isProductionRuntime, isTrustProxyEnabled } from "@/lib/env";
+import { getAddressHeader, isProductionRuntime } from "@/lib/env";
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
   const cookieStore = await cookies();
@@ -58,24 +58,13 @@ export async function requirePermission(permission: Permission): Promise<AuthUse
 }
 
 /**
- * Only trusts proxy forwarding headers when `TRUST_PROXY=true`.
- * When trusted, reads the rightmost X-Forwarded-For entry appended by our reverse proxy
- * rather than the spoofable leftmost client value.
+ * The shopper's network address, or "direct" when this host does not tell us.
+ * Reads only the last entry: the host adds that one, a caller can put false ones before it.
  */
 export function getClientIp(request: Request): string {
-  if (!isTrustProxyEnabled()) {
-    return "direct";
-  }
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const parts = forwarded
-      .split(",")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const proxyAdded = parts.at(-1);
-    if (proxyAdded) return proxyAdded;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "direct";
+  const header = getAddressHeader();
+  const entries = header ? request.headers.get(header)?.split(",") : undefined;
+  return entries?.at(-1)?.trim() || "direct";
 }
 
 /**

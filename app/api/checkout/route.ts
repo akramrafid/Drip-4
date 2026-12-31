@@ -1,7 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { initiateSslcommerzSession } from "@/lib/adapters/payments/sslcommerz";
-import { checkRateLimit } from "@/lib/domain/auth";
+import type { AuthUser } from "@/lib/domain/auth";
 import { getHydratedCart, getOrCreateCart } from "@/lib/domain/cart-service";
 import { getStoreSettingsMap } from "@/lib/domain/catalog-service";
 import { getFeatureFlagsMap } from "@/lib/domain/feature-flags";
@@ -9,12 +9,14 @@ import {
   getActiveShippingZones,
   getEnabledPaymentMethods,
   getTaxConfig,
+  OrderError,
   placeOrder,
 } from "@/lib/domain/orders-service";
+import { normalizeBangladeshPhone } from "@/lib/domain/phone";
 import { getUserLoyaltyBalance } from "@/lib/domain/promotions-service";
+import { limitGiftCardGuesses, takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
-  getClientIp,
   getCurrentUser,
   getGuestCartToken,
   handleApiError,
@@ -86,53 +88,61 @@ export async function GET() {
   }
 }
 
+/** Nothing may wait in here: between reading the bag and placing the order, a double tap would order twice. */
+function placeOrderFromBag(
+  body: z.infer<typeof checkoutSchema>,
+  user: AuthUser | null,
+  guestToken: string | null,
+): ReturnType<typeof placeOrder> {
+  const { cartId } = getOrCreateCart({ userId: user?.id, guestToken });
+  const cart = getHydratedCart(cartId);
+  if (cart.items.length === 0) {
+    throw new OrderError("Your shopping bag is empty.", 400);
+  }
+  return placeOrder({
+    items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+    customerName: body.customerName,
+    customerEmail: body.customerEmail,
+    customerPhone: body.customerPhone,
+    shippingZoneId: body.shippingZoneId,
+    deliveryMode: body.deliveryMode,
+    shippingAddress: body.shippingAddress,
+    paymentMethodCode: body.paymentMethodCode,
+    paymentReference: body.paymentReference,
+    paymentSenderLast4: body.paymentSenderLast4,
+    couponCode: body.couponCode,
+    giftCardCode: body.giftCardCode,
+    loyaltyPointsToRedeem: body.loyaltyPointsToRedeem,
+    reservationSessionKey: user?.id ?? guestToken ?? cartId,
+    customerNote: body.customerNote,
+    idempotencyKey: body.idempotencyKey,
+    expectedTotalMinor: body.expectedTotalMinor,
+    userId: user?.id ?? null,
+    clearCartId: cartId,
+    actorUserId: user?.id ?? null,
+  });
+}
+
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`checkout:${ip}`, 15, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many checkout requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "bag", "checkout");
 
     const body = checkoutSchema.parse(await request.json());
     const user = await getCurrentUser();
     const guestToken = await getGuestCartToken();
-    const { cartId } = getOrCreateCart({ userId: user?.id, guestToken });
-    const cart = getHydratedCart(cartId);
-
-    if (cart.items.length === 0) {
-      return NextResponse.json(
-        { error: "Your shopping bag is empty." },
-        { status: 400 },
-      );
+    const phone = normalizeBangladeshPhone(body.customerPhone) ?? body.customerPhone;
+    await limitGiftCardGuesses(request, body.giftCardCode);
+    const giveBackOrder = await takeLimit(request, "order", "order", phone);
+    let result: ReturnType<typeof placeOrder>;
+    try {
+      result = placeOrderFromBag(body, user, guestToken);
+    } catch (err) {
+      // Orders are counted, not tries: a wrong TrxID or a sold-out size must not block the next try.
+      giveBackOrder();
+      throw err;
     }
-
-    const result = placeOrder({
-      items: cart.items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
-      customerName: body.customerName,
-      customerEmail: body.customerEmail,
-      customerPhone: body.customerPhone,
-      shippingZoneId: body.shippingZoneId,
-      deliveryMode: body.deliveryMode,
-      shippingAddress: body.shippingAddress,
-      paymentMethodCode: body.paymentMethodCode,
-      paymentReference: body.paymentReference,
-      paymentSenderLast4: body.paymentSenderLast4,
-      couponCode: body.couponCode,
-      giftCardCode: body.giftCardCode,
-      loyaltyPointsToRedeem: body.loyaltyPointsToRedeem,
-      reservationSessionKey: user?.id ?? guestToken ?? cartId,
-      customerNote: body.customerNote,
-      idempotencyKey: body.idempotencyKey,
-      expectedTotalMinor: body.expectedTotalMinor,
-      userId: user?.id ?? null,
-      clearCartId: cartId,
-      actorUserId: user?.id ?? null,
-    });
+    if (result.deduplicated) giveBackOrder();
 
     revalidateCatalogCache();
 

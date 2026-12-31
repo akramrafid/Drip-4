@@ -22,3 +22,11 @@
 | D11 | Self-host Geist via `geist` (`geist/font/sans`, `geist/font/mono`) and Bangla/৳ via `@fontsource-variable/noto-sans-bengali`. | Eliminates Google Fonts network dependency at build time and runtime, preserves `--font-geist-sans` and `--font-geist-mono` variable names, and provides a single variable `.woff2` covering Bengali script + `৳` (`U+09F3`) with `unicode-range` subsetting so Latin glyphs stay on Geist. | 2026-12-29 |
 | D12 | Keep Playwright E2E tests in `e2e/` and launch production `next start` via `scripts/start-e2e-server.mjs` against a fresh `os.tmpdir()` SQLite file. | Keeps Playwright tests separate from Vitest (`tests/**/*.test.ts`), guarantees E2E never reads or mutates `./data/drip4.db`, explicitly seeds the temp DB ahead of Phase 1 auto-seed removal, and runs identically on Windows and Linux CI. | 2026-12-29 |
 | D13 | Retain `Assets/` untouched pending owner confirmation; remove the 5 unused `create-next-app` SVGs from `public/`. | Verified zero references to `next.svg`, `vercel.svg`, `window.svg`, `globe.svg`, and `file.svg`. Prompt task 0.6 explicitly requires asking the owner before deleting `Assets/` (19 files matching `public/lookbook/`). | 2026-12-29 |
+
+## Upgrade Decisions (from `drip4_woocommerce_upgrade_prompt.md`, Section 4.3)
+
+| # | Decision | Reason | Date |
+|---|---|---|---|
+| D20 | Limits count each shopper, not the whole shop. A shopper is a random id in a signed cookie; phone number, email and account have their own counts; a network address has only a high ceiling. | Problem 2 of that file: without `TRUST_PROXY` all shoppers had one count, so 50 buyers in one minute placed 15 orders and 35 were refused. Phone companies put many customers behind one address, so the address alone cannot tell shoppers apart. | 2027-01-01 |
+
+D14 to D19 and D21 to D24 are not written here yet: D14 (Postgres) waits for the owner's answer to question 1 in Section 12 of that file.

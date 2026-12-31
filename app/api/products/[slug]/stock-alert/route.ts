@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
 import { getPublishedProductBySlug } from "@/lib/domain/catalog-service";
 import { registerStockAlert, StockAlertError } from "@/lib/domain/stock-alerts-service";
-import { assertSameOrigin, getClientIp, handleApiError } from "@/lib/http/request";
+import { takeLimit } from "@/lib/http/rate-limit";
+import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
 const schema = z.object({
   variantId: z.string().min(1),
@@ -17,14 +17,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`stock_alert:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "form", "stock_alert");
 
     const { slug } = await context.params;
     const product = getPublishedProductBySlug(slug);

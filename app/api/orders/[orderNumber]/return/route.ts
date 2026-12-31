@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
 import { getOrderByNumberAndAccessKey } from "@/lib/domain/orders-service";
 import { createReturnRequest } from "@/lib/domain/returns-service";
-import { assertSameOrigin, getClientIp, handleApiError } from "@/lib/http/request";
+import { takeLimit } from "@/lib/http/rate-limit";
+import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
 const guestReturnSchema = z.object({
   key: z.string().min(16),
@@ -26,14 +26,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`guest_return:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "form", "return");
 
     const { orderNumber } = await context.params;
     const body = guestReturnSchema.parse(await request.json());

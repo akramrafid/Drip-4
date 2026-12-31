@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  checkRateLimit,
   createSession,
   registerUser,
 } from "@/lib/domain/auth";
 import { mergeGuestCartIntoUserCart } from "@/lib/domain/cart-service";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
 import { normalizeBangladeshPhone } from "@/lib/domain/phone";
+import { takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
   getClientIp,
@@ -28,13 +28,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     ensureSeededOnce();
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`register:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many attempts. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "form", "register");
 
     const body = registerSchema.parse(await request.json());
     let normalizedPhone: string | undefined;

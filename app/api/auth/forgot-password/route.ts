@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { sendNotificationEvent } from "@/lib/adapters/notifications";
-import { checkRateLimit, createPasswordResetToken } from "@/lib/domain/auth";
-import { assertSameOrigin, getClientIp, handleApiError } from "@/lib/http/request";
+import { createPasswordResetToken } from "@/lib/domain/auth";
+import { takeLimit } from "@/lib/http/rate-limit";
+import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email address."),
@@ -11,16 +12,9 @@ const schema = z.object({
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`forgot:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many requests. Try again in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
-
     const { email } = schema.parse(await request.json());
+    // Counted for every address, known or not, so the answer never tells who has an account.
+    await takeLimit(request, "resetLink", "reset_link", email.toLowerCase());
     const created = createPasswordResetToken(email);
 
     if (created) {

@@ -1,14 +1,13 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/domain/auth";
 import { getPublishedProductBySlug } from "@/lib/domain/catalog-service";
 import {
   listApprovedProductReviews,
   submitProductReview,
 } from "@/lib/domain/reviews-service";
+import { takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
-  getClientIp,
   getCurrentUser,
   handleApiError,
 } from "@/lib/http/request";
@@ -45,14 +44,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
-    const ip = getClientIp(request);
-    const rl = checkRateLimit(`review:${ip}`, 10, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many review submissions. Retry in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "form", "review");
 
     const { slug } = await context.params;
     const product = getPublishedProductBySlug(slug);

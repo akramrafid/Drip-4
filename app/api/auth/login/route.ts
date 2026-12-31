@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   authenticateUser,
-  checkRateLimit,
   createSession,
 } from "@/lib/domain/auth";
 import { mergeGuestCartIntoUserCart } from "@/lib/domain/cart-service";
 import { ensureSeededOnce } from "@/lib/domain/catalog-service";
 import { isProductionRuntime } from "@/lib/env";
+import { takeLimit } from "@/lib/http/rate-limit";
 import {
   assertSameOrigin,
   getClientIp,
@@ -27,13 +27,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     ensureSeededOnce();
     const ip = getClientIp(request);
-    const rl = checkRateLimit(`login:${ip}`, 20, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: `Too many login attempts. Retry in ${rl.retryAfterSec}s.` },
-        { status: 429 },
-      );
-    }
+    await takeLimit(request, "signIn", "login");
 
     const body = loginSchema.parse(await request.json());
     const user = authenticateUser(body.email, body.password, body.totpCode);

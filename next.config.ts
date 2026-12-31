@@ -71,6 +71,8 @@ const nextConfig: NextConfig = {
       { source: "/api/admin/:path*", headers: noStoreHeaders },
       { source: "/api/account/:path*", headers: noStoreHeaders },
       { source: "/api/auth/:path*", headers: noStoreHeaders },
+      // Gives each browser its own visitor cookie: one stored copy would make all shoppers one visitor.
+      { source: "/api/cart", headers: noStoreHeaders },
     ];
   },
 };

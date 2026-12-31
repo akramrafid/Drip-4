@@ -1,7 +1,7 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `phase-6-content` (branched from `phase-5-seo`)
-Last updated: 2026-12-29
+Branch: `w0-1-limits` (branched from `main`)
+Last updated: 2027-01-01
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
 
@@ -108,9 +108,22 @@ Last updated: 2026-12-29
 - **6.8 (Keyword & Content Calendar):** Created `docs/CONTENT_CALENDAR.md` with Copy 8 briefs and SEO 6 keyword verification checklist.
 - **Verification:** `npm run check` passed (`0` lint errors, `0` type errors, `68/68` Vitest tests across `10` files, `66/66` routes built); `npm run test:e2e` passed (`14/14` mobile + desktop flows including `/blog`, all 7 published blog articles crawled via `/sitemap.xml`, and HTTP 404 for draft/unknown blog posts).
 
+## Upgrade Plan (`drip4_woocommerce_upgrade_prompt.md`)
+
+### W0.1 — Limits per Shopper (`w0-1-limits`)
+- **Problem:** without `TRUST_PROXY=true` every shopper had the address `direct`, so the whole shop shared one limit. The new test on the old code: of 50 shoppers with different phone numbers 15 could order in the same minute and 35 were refused, while one shopper could place a 6th order.
+- **Who is counted now** (`takeLimit()` in `lib/http/rate-limit.ts`): the visitor (random id in the signed, httpOnly cookie `drip4_visitor`, first given by `GET /api/cart`), the phone number, the email or the account, plus a high ceiling per network address. Without the cookie the address counts, with one tenth of the ceiling. A refused request is counted nowhere, and an order that fails for another reason gives its count back.
+- **Network address:** read only from the header the host itself writes (`getAddressHeader()` in `lib/env.ts`): `x-vercel-forwarded-for` on Vercel, the last entry of `X-Forwarded-For` with `TRUST_PROXY=true`, otherwise none. One test for each host; setup in `docs/RUNBOOK.md`, "Shopper addresses".
+- **Numbers:** 15 limits with standard values in `lib/domain/limit-settings.ts`. The owner changes them in Store Settings → "Limits per Shopper" (checked on the server, written to the audit log).
+- **Sign-in:** 5 wrong passwords lock an account for 15 minutes (before: 1, 2, 4 … 60 minutes).
+- **Also fixed, because the new limits touch it:** "Save all settings" was refused in every seeded shop (3 seeded keys were not on the list); typing the email at checkout asked for a price at every letter; a refused price check left the order button waiting for ever; after too many SMS codes the field for the code was hidden.
+- **Data:** no migration, `rate_limits` was already there. To go back, switch the branch back; the extra rows do no harm.
+- **Verification:** the four parts of `npm run check` passed (`0` lint errors, `0` type errors, `132/132` Vitest tests across `12` files, build with `69/69` pages); all browser tests of `npm run test:e2e` passed (`25/25`: 13 on the computer, 12 on the phone; the test with 50 shoppers uses no screen, so it runs once). Before the change: `71/71` Vitest tests and `14/14` browser tests.
+
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).
 - Collect client facts from Section 3 (rows 1–23; launch-critical: 1, 2, 3, 4 if used, 9, 12, 18, 19).
 
 ## Next Step
+- **W0.2 — Orders list** of the upgrade plan, on a new branch, when the owner says so.
 - **Phase 7 — Admin Work the Staff Need Every Day** (`phase-7-admin`: tasks 7.1–7.12).

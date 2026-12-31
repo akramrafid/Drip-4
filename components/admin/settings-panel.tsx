@@ -12,6 +12,7 @@ import {
   adminSelectClass,
   adminSurfaceClass,
 } from "@/components/admin/admin-ui";
+import { LimitsSettingsCard } from "@/components/admin/limits-settings-card";
 
 interface ShippingZoneDraft {
   id?: string;
@@ -53,6 +54,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
   const [zones, setZones] = React.useState<ShippingZoneDraft[]>([]);
   const [payments, setPayments] = React.useState<PaymentMethodDraft[]>([]);
   const [sslConfigured, setSslConfigured] = React.useState(false);
+  const [shopperAddressKnown, setShopperAddressKnown] = React.useState(true);
 
   const applySettingsPayload = React.useCallback((data: Record<string, unknown>) => {
     setStore((data.store as Record<string, string>) ?? {});
@@ -123,6 +125,7 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
     );
     const envStatus = data.providerEnvStatus as { sslcommerzConfigured?: boolean } | undefined;
     setSslConfigured(Boolean(envStatus?.sslcommerzConfigured));
+    setShopperAddressKnown(Boolean(data.shopperAddressKnown));
   }, []);
 
   const load = React.useCallback(async () => {
@@ -707,6 +710,13 @@ export function AdminSettingsPanel({ canWrite }: { canWrite: boolean }) {
           ))}
         </div>
       </section>
+
+      <LimitsSettingsCard
+        store={store}
+        onChange={(key, value) => setStore((s) => ({ ...s, [key]: value }))}
+        canWrite={canWrite}
+        shopperAddressKnown={shopperAddressKnown}
+      />
     </form>
   );
 }

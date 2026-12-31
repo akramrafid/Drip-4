@@ -42,7 +42,7 @@ Open `http://localhost:3000` for the storefront and `http://localhost:3000/admin
 
 ## Hosting & deployment
 
-DRIP 4 writes its SQLite database (`DATABASE_PATH`, default `./data/drip4.db`) and uploaded media to local disk. Deploy on a **single Linux VPS with a persistent disk**, one Node.js process (e.g. `systemd`), and a reverse proxy (Caddy or Nginx) terminating HTTPS.
+DRIP 4 writes its SQLite database (`DATABASE_PATH`, default `./data/drip4.db`) and uploaded media to local disk. Deploy on a **single Linux VPS with a persistent disk**, one Node.js process (e.g. `systemd`), and a reverse proxy (Caddy or Nginx) terminating HTTPS. Behind that proxy set `TRUST_PROXY=true` (see "Shopper addresses" in the runbook).
 
 Do **not** deploy directly to stateless serverless platforms (such as Vercel Functions) without first migrating the database to managed Postgres and uploads to object storage.
 
