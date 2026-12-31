@@ -9,6 +9,7 @@ import { closeDbForTests, getDb, getSqlite } from "@/db";
 import {
   notificationLogs,
   orders,
+  passwordResetTokens,
   productVariants,
   rateLimits,
   storeSettings,
@@ -16,10 +17,17 @@ import {
 } from "@/db/schema";
 import { seedDatabase } from "@/db/seed";
 import { formatWait } from "@/lib/copy/limits";
-import { createSession, registerUser, resetRateLimitsForTests } from "@/lib/domain/auth";
+import {
+  consumePasswordResetToken,
+  createPasswordResetToken,
+  createSession,
+  registerUser,
+  resetRateLimitsForTests,
+} from "@/lib/domain/auth";
 import { getPublicStoreSettings } from "@/lib/domain/catalog-service";
 import { hashCodOtp } from "@/lib/domain/cod-service";
 import { issueGiftCard } from "@/lib/domain/promotions-service";
+import { beginUserTotpSetup, confirmUserTotpSetup, generateTotpCode } from "@/lib/domain/totp";
 import { GET as readSettings, PATCH as saveSettings } from "@/app/api/admin/settings/route";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
 import { POST as forgotPassword } from "@/app/api/auth/forgot-password/route";
@@ -54,9 +62,13 @@ vi.mock("next/headers", () => ({
   },
 }));
 
+/** Work that a route does after its answer. Next.js runs it by itself, here a test does. */
+const afterAnswer = vi.hoisted(() => [] as (() => unknown)[]);
+
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   connection: async () => {},
+  after: (work: () => unknown) => void afterAnswer.push(work),
 }));
 
 const VISITOR_COOKIE = "drip4_visitor";
@@ -223,6 +235,7 @@ describe("W0.1 Limits count each shopper, not the whole shop", () => {
     // The clock stands still, so "in the same minute" is exactly that.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T06:00:00Z") });
     resetRateLimitsForTests();
+    afterAnswer.length = 0;
     const db = getDb();
     db.update(productVariants).set({ stockQuantity: 100 }).run();
     db.update(users).set({ failedLogins: 0, lockedUntil: null }).run();
@@ -516,6 +529,15 @@ describe("W0.1 Limits count each shopper, not the whole shop", () => {
       expect((await enterCode(placed, "654321")).status).toBe(200);
     });
 
+    it("SMS codes: a short sign-in wait gives no extra tries for the same code", async () => {
+      setSetting("limit_signin_wait_minutes", "1");
+      const placed = await order(await newShopper());
+      sendSmsCode(placed, "123456");
+      expect(await repeat(5, () => enterCode(placed, "000000"))).toEqual(times(5, 400));
+      minutesPass(1);
+      expect((await enterCode(placed, "123456")).status).toBe(429);
+    });
+
     it("gift cards: wrong codes have a low ceiling, a right code is not counted", async () => {
       setSetting("limit_signin_address", "10");
       const card = issueGiftCard({ initialBalanceMinor: 100_000 });
@@ -555,6 +577,33 @@ describe("W0.1 Limits count each shopper, not the whole shop", () => {
       expect((await ask("somebody-else@drip4.test")).status).toBe(200);
     });
 
+    it("password emails: the answer comes before the account is looked up, so its time tells nothing", async () => {
+      vi.stubEnv("RESEND_API_KEY", "test-only");
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+      vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "shop.example.com");
+      const emailCompany = vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
+      const links = () => getDb().select().from(passwordResetTokens).all().length;
+      const linksBefore = links();
+      const ask = async (email: string) =>
+        Promise.race([
+          newBrowser().send(forgotPassword, { email }),
+          new Promise((resolve) => setTimeout(resolve, 1_000, "still waiting for the email company")),
+        ]);
+
+      expect(await ask(OWNER.email)).toMatchObject({ status: 200 });
+      expect(await ask("nobody@drip4.test")).toMatchObject({ status: 200 });
+      expect(links()).toBe(linksBefore);
+
+      emailCompany.mockResolvedValue(new Response("{}"));
+      for (const work of afterAnswer) await work();
+      expect(links()).toBe(linksBefore + 1);
+      expect(emailCompany).toHaveBeenCalledTimes(1);
+      expect(String(emailCompany.mock.calls[0][1]?.body)).toContain(
+        "https://shop.example.com/account?resetToken=",
+      );
+      emailCompany.mockRestore();
+    });
+
     it("sign-in: 5 wrong tries, then a wait of 15 minutes, then 5 new tries", async () => {
       const signIn = async (password: string) =>
         (await newShopper()).send(login, { email: OWNER.email, password });
@@ -567,6 +616,33 @@ describe("W0.1 Limits count each shopper, not the whole shop", () => {
       minutesPass(15);
       expect(await repeat(4, () => signIn("WrongPass!9999"))).toEqual(times(4, 401));
       expect((await signIn(OWNER.password)).status).toBe(200);
+    });
+
+    it("two-step codes: 30 wrong ones in a day, also when the password is reset in between", async () => {
+      const email = "manager@drip4.test";
+      const account = { email, fullName: "Karim Mia", role: "store_manager" as const };
+      let password = "StaffPass!2026";
+      const { id } = registerUser({ ...account, password });
+      const { secret } = beginUserTotpSetup(id);
+      confirmUserTotpSetup(id, generateTotpCode(secret));
+      const signIn = async (totpCode: string) =>
+        (await newShopper()).send(login, { email, password, totpCode });
+
+      // A right code is not counted and does not start the 24 hours.
+      expect((await signIn(generateTotpCode(secret))).status).toBe(200);
+      minutesPass(23 * 60);
+      for (let round = 0; round < 6; round += 1) {
+        expect(await repeat(5, () => signIn("000000"))).toEqual([...times(4, 401), 429]);
+        minutesPass(15);
+      }
+      password = "NewStaffPass!2026";
+      consumePasswordResetToken(createPasswordResetToken(email)!.rawToken, password);
+
+      const refused = await signIn(generateTotpCode(secret));
+      expect(refused.status).toBe(429);
+      expect(refused.data.error).toMatch(/too many wrong codes.*try again in 23 hours/i);
+      minutesPass(23 * 60);
+      expect((await signIn(generateTotpCode(secret))).status).toBe(200);
     });
 
     it("a stolen session cannot guess the current password", async () => {
@@ -637,6 +713,24 @@ describe("W0.1 Limits count each shopper, not the whole shop", () => {
     const send = () => owner.send(handler as Handler, body, { orderNumber: "D4-NOT-HERE" });
     expect(await repeat(2, send)).not.toContain(429);
     expect((await send()).status).toBe(429);
+  });
+
+  it("links in order messages use the address that Vercel gives the shop", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "shop.example.com");
+    const placed = await order(await newShopper());
+    await new Promise((resolve) => setTimeout(resolve, 20)); // The message is written after the answer.
+    const message = getDb()
+      .select()
+      .from(notificationLogs)
+      .where(
+        and(
+          eq(notificationLogs.eventKey, "order_placed"),
+          eq(notificationLogs.referenceId, placed.data.order.id),
+        ),
+      )
+      .get();
+    expect(message?.bodyPreview).toContain("https://shop.example.com/orders/");
   });
 
   describe("the numbers are settings", () => {

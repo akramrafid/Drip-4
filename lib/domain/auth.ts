@@ -120,6 +120,19 @@ export function registerUser(input: {
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Counted for 24 hours from the first wrong code.
+ * Only someone with the right password gets as far as the two-step code, so a stranger cannot use these up.
+ * A new password does not start the count again: a thief who reads the mailbox could ask for reset links for ever.
+ */
+const WRONG_CODES_PER_DAY = 30;
+
+/** Where `rate_limits` counts the wrong two-step codes of an account. */
+export function signInCodeKey(userId: string): string {
+  return `signin_code:${userId}`;
+}
+
 type LockState = Pick<typeof users.$inferSelect, "id" | "failedLogins" | "lockedUntil">;
 
 function refuseWhileLocked(user: LockState): void {
@@ -175,10 +188,14 @@ export function authenticateUser(
     if (!totpCode?.trim()) {
       throw new AuthError("MFA_REQUIRED", 401);
     }
+    const triesKey = signInCodeKey(row.id);
+    const tries = checkRateLimit(triesKey, WRONG_CODES_PER_DAY, DAY_MS);
+    if (!tries.allowed) throw new AuthError(limitText("wrongCode", tries.retryAfterSec), 429);
     if (!verifyTotpCode(row.totpSecret, totpCode.trim())) {
       countWrongTry(row);
       throw new AuthError("Invalid 6-digit authenticator code.", 401);
     }
+    giveBackRateLimit([triesKey]); // Only wrong codes count.
   }
 
   if ((row.failedLogins ?? 0) > 0 || row.lockedUntil) {
@@ -472,7 +489,8 @@ export function checkRateLimit(
         .where(eq(rateLimits.key, bucketKey))
         .get();
 
-      if (!existing || existing.resetAt <= now) {
+      // A count that was given back to 0 starts again: the time runs from the first try that counts.
+      if (!existing || existing.count === 0 || existing.resetAt <= now) {
         const nextReset = now + windowMs;
         if (existing) {
           db.update(rateLimits)

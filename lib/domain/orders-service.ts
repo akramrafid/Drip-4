@@ -26,6 +26,7 @@ import {
   sendOrderLifecycleNotification,
 } from "@/lib/adapters/notifications";
 import { resolvePaymentInitiation } from "@/lib/adapters/payments";
+import { getSiteUrl } from "@/lib/env";
 import { recordAuditLog } from "./audit";
 import { resolveShippingZoneCodeForAddress } from "./bangladesh-locations";
 import { ensureSeededOnce, getStoreSettingsMap } from "./catalog-service";
@@ -875,7 +876,7 @@ export function placeOrder(input: PlaceOrderInput) {
   const result = tx.immediate();
 
   if (!result.deduplicated) {
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const siteUrl = getSiteUrl();
     const privateOrderUrl = result.accessKey
       ? `${siteUrl}/orders/${encodeURIComponent(result.order.orderNumber)}?key=${encodeURIComponent(result.accessKey)}`
       : `${siteUrl}/orders/track?order=${encodeURIComponent(result.order.orderNumber)}`;
@@ -1581,7 +1582,7 @@ export function updateOrderAdmin(params: {
     };
   }).immediate();
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = getSiteUrl();
   const trackUrl = `${siteUrl}/orders/track?order=${encodeURIComponent(updated.order.orderNumber)}`;
 
   if (updated.paymentBecamePaid) {

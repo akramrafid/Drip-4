@@ -28,5 +28,6 @@
 | # | Decision | Reason | Date |
 |---|---|---|---|
 | D20 | Limits count each shopper, not the whole shop. A shopper is a random id in a signed cookie; phone number, email and account have their own counts; a network address has only a high ceiling. | Problem 2 of that file: without `TRUST_PROXY` all shoppers had one count, so 50 buyers in one minute placed 15 orders and 35 were refused. Phone companies put many customers behind one address, so the address alone cannot tell shoppers apart. | 2027-01-01 |
+| D25 | At most 30 wrong two-step codes for one account in 24 hours, counted from the first wrong one, on top of the wait after 5 wrong tries. A password reset does not clear this count; `npm run admin:create` does, for owners only, because it makes the account an owner. | The fixed 15-minute wait of D20 allows 480 tries a day, before it was about 28. A thief who can read the mailbox could ask for reset links for ever and get new tries each time. | 2027-01-01 |
 
 D14 to D19 and D21 to D24 are not written here yet: D14 (Postgres) waits for the owner's answer to question 1 in Section 12 of that file.

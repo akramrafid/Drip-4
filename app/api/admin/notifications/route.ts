@@ -9,6 +9,7 @@ import {
   updateNotificationTemplate,
 } from "@/lib/adapters/notifications";
 import { recordAuditLog } from "@/lib/domain/audit";
+import { getSiteUrl } from "@/lib/env";
 import {
   assertSameOrigin,
   getClientIp,
@@ -104,8 +105,8 @@ export async function POST(request: Request) {
         size: "L",
         stockQuantity: "2",
         lowStockThreshold: "4",
-        trackUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/orders/track`,
-        resetUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/account`,
+        trackUrl: `${getSiteUrl()}/orders/track`,
+        resetUrl: `${getSiteUrl()}/account`,
       },
       referenceType: "test",
       referenceId: actor.id,

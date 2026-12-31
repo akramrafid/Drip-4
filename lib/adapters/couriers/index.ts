@@ -10,7 +10,7 @@ import { formatTkMinor } from "@/lib/domain/money";
 import { maybeAwardOrderLoyaltyPointsWithinTx } from "@/lib/domain/order-benefits";
 import { OrderError } from "@/lib/domain/orders-service";
 import { normalizeBangladeshPhone } from "@/lib/domain/phone";
-import { isProductionRuntime } from "@/lib/env";
+import { getSiteUrl, isProductionRuntime } from "@/lib/env";
 
 export const COURIER_PROVIDERS = ["steadfast", "pathao", "redx", "manual"] as const;
 export type CourierProvider = (typeof COURIER_PROVIDERS)[number];
@@ -323,7 +323,7 @@ export async function dispatchCourierShipment(params: {
   });
 
   if (!needsChecking) {
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const siteUrl = getSiteUrl();
     const codDue =
       order.paymentMethodCode === "cod" &&
       order.paymentStatus !== "paid" &&
@@ -441,7 +441,7 @@ function applyCourierDeliveryUpdate(params: {
     .run();
 
   if (becameDelivered) {
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const siteUrl = getSiteUrl();
     void sendOrderLifecycleNotification({
       eventKey: "order_delivered",
       customerPhone: order.customerPhone,

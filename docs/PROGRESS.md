@@ -1,6 +1,6 @@
 # DRIP 4 — Build Progress Log
 
-Branch: `w0-1-limits` (branched from `main`)
+Branch: `w0-1-follow-ups` (branched from `main`)
 Last updated: 2027-01-01
 
 ## Starting Baseline (Task 0.1, commit `1b6b7f6`)
@@ -119,6 +119,16 @@ Last updated: 2027-01-01
 - **Also fixed, because the new limits touch it:** "Save all settings" was refused in every seeded shop (3 seeded keys were not on the list); typing the email at checkout asked for a price at every letter; a refused price check left the order button waiting for ever; after too many SMS codes the field for the code was hidden.
 - **Data:** no migration, `rate_limits` was already there. To go back, switch the branch back; the extra rows do no harm.
 - **Verification:** the four parts of `npm run check` passed (`0` lint errors, `0` type errors, `132/132` Vitest tests across `12` files, build with `69/69` pages); all browser tests of `npm run test:e2e` passed (`25/25`: 13 on the computer, 12 on the phone; the test with 50 shoppers uses no screen, so it runs once). Before the change: `71/71` Vitest tests and `14/14` browser tests.
+
+### W0.1 follow-ups (`w0-1-follow-ups`)
+- **Two-step codes:** the fixed 15-minute wait allowed 480 guesses a day. Now 30 wrong codes for one account in 24 hours, also after a password reset (D25).
+- **SMS codes for COD:** the tries were counted as long as an account stays locked. With a wait shorter than 15 minutes one code got new tries. Now they are counted as long as the code works (`COD_CODE_MS`).
+- **"Forgot password":** the account is looked up after the answer (`after()`), so the time of the answer no longer tells who has an account. Sign-up still says that an address is taken.
+- **Links in messages** use `getSiteUrl()`. On Vercel without `NEXT_PUBLIC_SITE_URL` they pointed to `localhost`.
+- **Limits:** a try that is given back no longer starts the time of a limit.
+- **Build:** the build starts up to 15 workers that all fill the same new database. Tried with 8 to 12 at once on the old code: most runs had workers that stopped with "database is locked" or saw only 3 or 4 of the 6 products and no info pages. Now one process switches the file to WAL and one fills it, the others wait: 80 of 80 workers saw all 6 products and 6 pages.
+- **Data:** no migration. To go back, switch the branch back.
+- **Verification:** `0` lint errors, `0` type errors, `137/137` Vitest tests across `12` files, build with `69/69` pages, `25/25` browser tests (13 on the computer, 12 on the phone).
 
 ## Open / Pending Decisions from Owner
 - Confirm whether the 19 duplicate files in `Assets/` may be deleted (Task 0.6).

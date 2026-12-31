@@ -305,6 +305,9 @@ export function confirmCodOrder(params: {
   return updated;
 }
 
+/** How long one SMS code works. */
+export const COD_CODE_MS = 15 * 60 * 1000;
+
 /**
  * Task 3.7: Issues a 6-digit SMS confirmation OTP (15 min TTL, stored hashed, redacted in logs).
  */
@@ -318,7 +321,7 @@ export async function issueCodOtp(orderId: string): Promise<{ expiresAt: string;
 
   const code = String(crypto.randomInt(100000, 999999));
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+  const expiresAt = new Date(now.getTime() + COD_CODE_MS).toISOString();
 
   db.update(orders)
     .set({

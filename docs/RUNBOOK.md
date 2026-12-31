@@ -2,7 +2,7 @@
 
 ## 1. Environment Variables
 Copy `.env.example` to `.env.local` (never commit `.env.local`):
-- **Core**: `DATABASE_PATH`, `AUTH_SECRET` (32+ char random string), `NEXT_PUBLIC_SITE_URL`, `TRUST_PROXY` (see "Shopper addresses" below), `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`.
+- **Core**: `DATABASE_PATH`, `AUTH_SECRET` (32+ char random string), `NEXT_PUBLIC_SITE_URL` (on Vercel you may leave it out: links in messages then use the address of the project), `TRUST_PROXY` (see "Shopper addresses" below), `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`.
 - **Payments (Optional)**: `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWD`, `SSLCOMMERZ_SANDBOX`, `SSLCOMMERZ_WEBHOOK_SECRET`, `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `NAGAD_MERCHANT_ID`.
 - **Notifications (Optional)**: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SMS_WEBHOOK_URL`, `SMS_WEBHOOK_TOKEN`. When unset, notifications run in **Local Preview Log** mode inside `notification_logs`.
 - **Bangladesh Couriers (Optional)**: `STEADFAST_API_KEY`, `STEADFAST_SECRET_KEY`, `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `REDX_API_TOKEN`. When unset, courier dispatch runs in clearly labeled **Sandbox Mode** (`[SANDBOX SIMULATION]`) and rejects explicit `mode: "live"` requests with HTTP `503`.

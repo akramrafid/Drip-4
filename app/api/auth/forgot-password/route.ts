@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { sendNotificationEvent } from "@/lib/adapters/notifications";
 import { createPasswordResetToken } from "@/lib/domain/auth";
+import { getSiteUrl } from "@/lib/env";
 import { takeLimit } from "@/lib/http/rate-limit";
 import { assertSameOrigin, handleApiError } from "@/lib/http/request";
 
@@ -15,11 +16,12 @@ export async function POST(request: Request) {
     const { email } = schema.parse(await request.json());
     // Counted for every address, known or not, so the answer never tells who has an account.
     await takeLimit(request, "resetLink", "reset_link", email.toLowerCase());
-    const created = createPasswordResetToken(email);
 
-    if (created) {
-      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-      const resetUrl = `${siteUrl}/account?resetToken=${encodeURIComponent(created.rawToken)}`;
+    // The account is looked up after the answer, so the time it takes does not tell either.
+    after(async () => {
+      const created = createPasswordResetToken(email);
+      if (!created) return;
+      const resetUrl = `${getSiteUrl()}/account?resetToken=${encodeURIComponent(created.rawToken)}`;
       await sendNotificationEvent({
         eventKey: "password_reset",
         recipient: created.user.email,
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
         referenceType: "user",
         referenceId: created.user.id,
       });
-    }
+    });
 
     // Always return generic confirmation to avoid email enumeration
     return NextResponse.json({

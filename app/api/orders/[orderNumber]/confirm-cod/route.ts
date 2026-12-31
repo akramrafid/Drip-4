@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { limitText } from "@/lib/copy/limits";
 import { AuthError, checkRateLimit, getLimit } from "@/lib/domain/auth";
-import { CodError, issueCodOtp, verifyCodOtp } from "@/lib/domain/cod-service";
+import { COD_CODE_MS, CodError, issueCodOtp, verifyCodOtp } from "@/lib/domain/cod-service";
 import { getOrderByNumberAndAccessKey } from "@/lib/domain/orders-service";
 import { takeLimit } from "@/lib/http/rate-limit";
 import { assertSameOrigin, handleApiError } from "@/lib/http/request";
@@ -45,7 +45,7 @@ export async function POST(
       // The end time is different for every code, so a new code gives new tries.
       `cod_code_try:${order.id}:${order.codOtpExpiresAt}`,
       getLimit("limit_signin_tries"),
-      getLimit("limit_signin_wait_minutes") * 60_000,
+      COD_CODE_MS,
     );
     if (!tries.allowed) throw new AuthError(limitText("wrongCode", tries.retryAfterSec), 429);
     const result = verifyCodOtp({ orderId: order.id, code: body.code });

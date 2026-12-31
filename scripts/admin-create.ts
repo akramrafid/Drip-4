@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb, runMigrations } from "@/db";
-import { sessions, users } from "@/db/schema";
-import { FORBIDDEN_DEFAULT_PASSWORD } from "@/lib/domain/auth";
+import { rateLimits, sessions, users } from "@/db/schema";
+import { FORBIDDEN_DEFAULT_PASSWORD, signInCodeKey } from "@/lib/domain/auth";
 import { hashPassword } from "@/lib/domain/password";
 
 function parseArg(flag: string): string | undefined {
@@ -52,6 +52,7 @@ function main() {
       .where(eq(users.id, existing.id))
       .run();
     db.delete(sessions).where(eq(sessions.userId, existing.id)).run();
+    db.delete(rateLimits).where(eq(rateLimits.key, signInCodeKey(existing.id))).run();
     console.log(
       `Reset owner account ${email} (sessions revoked, mustChangePassword=${!noForceChange}).`,
     );
