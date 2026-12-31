@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { getDb, runMigrations } from "./index";
+import { getDb, getSqlite } from "./index";
 import * as schema from "./schema";
 import { DRIP4_CATALOG, STORE_CATEGORIES } from "@/lib/catalog";
 import { FORBIDDEN_DEFAULT_PASSWORD } from "@/lib/domain/auth";
@@ -10,13 +10,24 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-export function seedDatabase(options?: {
+interface SeedOptions {
   ownerEmail?: string;
   ownerPassword?: string;
   mustChangePassword?: boolean;
-}) {
+}
+
+/**
+ * Adds everything that is missing, all or nothing. "next build" starts several workers on one new database:
+ * the first one fills it while the others wait, so nobody builds pages from half a shop.
+ */
+export function seedDatabase(options?: SeedOptions) {
+  return getSqlite()
+    .transaction(() => addMissingRows(options))
+    .immediate();
+}
+
+function addMissingRows(options?: SeedOptions) {
   const db = getDb();
-  runMigrations(db);
   const now = nowIso();
 
   // 1. Seed store owner account ONLY when explicitly provided via options or env vars (never with a weak/default password)

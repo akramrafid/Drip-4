@@ -71,7 +71,8 @@ export function createDatabaseConnection(dbPath: string): DbHolder {
   const sqlite = new Database(effectivePath);
   sqlite.pragma("foreign_keys = ON");
   if (effectivePath !== ":memory:") {
-    sqlite.pragma("journal_mode = WAL");
+    // SQLite answers "database is locked" when two processes switch a new file to WAL at the same moment.
+    oneProcessAtATime(effectivePath, () => sqlite.pragma("journal_mode = WAL"));
     sqlite.pragma("busy_timeout = 15000");
   }
   const db = drizzle(sqlite, { schema });
@@ -113,10 +114,14 @@ export function runMigrations(db: AppDb, dbPath?: string): void {
     return;
   }
 
+  oneProcessAtATime(dbPath, () => migrate(db, { migrationsFolder }));
+}
+
+function oneProcessAtATime(dbPath: string, work: () => void): void {
   const lockPath = `${dbPath}.migrate.lock`;
   const fd = acquireMigrationLock(lockPath);
   try {
-    migrate(db, { migrationsFolder });
+    work();
   } finally {
     try {
       fs.closeSync(fd);
